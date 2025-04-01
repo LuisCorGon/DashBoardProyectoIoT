@@ -1,27 +1,98 @@
-from dash import Dash, html
+from dash import Dash, html, dcc, Input, Output
 import dash_bootstrap_components as dbc
+import paho.mqtt.client as mqtt
+import json
+import threading
+
+# MQTT Broker Settings
+MQTT_BROKER = "localhost"  # Change if Mosquitto runs on another machine
+MQTT_PORT = 1883
+MQTT_TOPIC = "zigbee2mqtt/sensor"  # Replace with your sensor topic
+
+# Global variable to store the door state
+door_state = "Closed"
+
+# Callback when a message is received
+def on_message(client, userdata, msg):
+    global door_state
+    payload = json.loads(msg.payload.decode())
+
+    # Extract the 'contact' state (True = Closed, False = Open)
+    if "contact" in payload:
+        door_state = "Closed" if payload["contact"] else "Open"
+        print(f"Door/Window State: {door_state}")
+
+# Connect to MQTT
+client = mqtt.Client()
+client.on_message = on_message
+client.connect(MQTT_BROKER, MQTT_PORT, 60)
+
+# Subscribe to the topic
+client.subscribe(MQTT_TOPIC)
+
+# Start MQTT client in a separate thread
+def start_mqtt():
+    print("Listening for sensor updates...")
+    client.loop_forever()
+
+mqtt_thread = threading.Thread(target=start_mqtt)
+mqtt_thread.start()
 
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
-app.layout = dbc.Container(
+# Layout for the main screen with sidebar
+main_layout = dbc.Container(
     [
         dbc.Row(
             [
-                dbc.Col(html.Div([html.P("Contenido")], style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}), width=6),
-                dbc.Col(html.Div([html.P("Contenido")], style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}), width=6),
-            ],
-            className="mb-4",
-        ),
-        dbc.Row(
-            [
-                dbc.Col(html.Div([html.P("Contenido")], style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}), width=6),
-                dbc.Col(html.Div([html.P("contenido")], style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}), width=6),
+                dbc.Col(
+                    dbc.Nav(
+                        [
+                            dbc.NavItem(dcc.Link("Sub-option 1", href="/sub1", className="nav-link")),
+                            dbc.NavItem(dcc.Link("Sub-option 2", href="/sub2", className="nav-link")),
+                        ],
+                        vertical=True,
+                        pills=True,
+                    ),
+                    width=2,
+                    style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '100vh'}
+                ),
+                dbc.Col(
+                    [
+                        html.Div(id='main-content-1',
+                                 style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh',
+                                        'marginBottom': '10px'}),
+                        html.Div(id='main-content-2',
+                                 style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}),
+                    ],
+                    width=10
+                ),
             ],
         ),
     ],
     fluid=True,
     style={'height': '100vh'}
 )
+
+# Define the app layout
+app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
+
+# Callback to update the main content based on the URL
+@app.callback(
+    [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
+    [Input('url', 'pathname')]
+)
+def update_main_content(pathname):
+    if pathname == '/sub1' or pathname == '/':
+        door_icon = "closed_door.png" if door_state == "Closed" else "open_door.png"
+        return html.Div([
+            html.Img(src=door_icon, style={'width': '100px', 'height': '100px'}),
+            html.Div(f"Door/Window State: {door_state}")
+        ]), html.Div()
+    elif pathname == '/sub2':
+        return html.Div("Content for Sub-option 2"), html.Div()
+    else:
+        return html.Div("Content for Sub-option 1"), html.Div()
 
 if __name__ == '__main__':
     app.run(debug=True)
