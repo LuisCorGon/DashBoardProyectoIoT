@@ -9,6 +9,7 @@ MQTT_BROKER = "localhost"  # Change if Mosquitto runs on another machine
 MQTT_PORT = 1883
 MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"  # Replace with your sensor topic
 MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"  # Replace with your siren topic
+MQTT_TOPIC_DEVICES = "zigbee2mqtt/bridge/devices"  # Topic to get connected devices
 
 # Global variables to store the door and siren states
 door_state = "Closed"
@@ -40,17 +41,20 @@ def on_message(client, userdata, msg):
 def on_connect(client, userdata, flags, rc):
     print("Connected to MQTT Broker!")
     client.subscribe(MQTT_TOPIC_SENSOR)
-    client.subscribe("$SYS/#")  # Subscribe to system topics
+    client.subscribe(MQTT_TOPIC_DEVICES)  # Subscribe to devices topic
 
-# Callback for system messages
-def on_sys_message(client, userdata, msg):
-    print(f"System message: {msg.topic} {msg.payload.decode()}")
+# Callback for devices messages
+def on_devices_message(client, userdata, msg):
+    devices = json.loads(msg.payload.decode())
+    print("Connected Zigbee devices:")
+    for device in devices:
+        print(f"- {device['friendly_name']}")
 
 # Connect to MQTT
 client = mqtt.Client()
 client.on_message = on_message
 client.on_connect = on_connect
-client.message_callback_add("$SYS/#", on_sys_message)
+client.message_callback_add(MQTT_TOPIC_DEVICES, on_devices_message)
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
 # Start MQTT client in a separate thread
