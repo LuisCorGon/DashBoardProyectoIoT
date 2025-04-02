@@ -39,10 +39,13 @@ def on_message(client, userdata, msg):
 # Connect to MQTT
 client = mqtt.Client()
 client.on_message = on_message
-client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
-# Subscribe to the sensor topic
-client.subscribe(MQTT_TOPIC_SENSOR)
+def on_connect(client, userdata, flags, rc):
+    print("Connected to MQTT Broker!")
+    client.subscribe(MQTT_TOPIC_SENSOR)
+
+client.on_connect = on_connect
+client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
 # Start MQTT client in a separate thread
 def start_mqtt():
