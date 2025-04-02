@@ -26,25 +26,31 @@ def on_message(client, userdata, msg):
 
         # Publish to the siren topic if the door is open
         if door_state == "Open":
-            siren_payload = json.dumps({"state": "ON"})
+            siren_payload = json.dumps({"alarm": True})
             client.publish(MQTT_TOPIC_SIREN, siren_payload)
             siren_state = "ON"
             print(f"Published to siren: {siren_payload}")
         else:
-            siren_payload = json.dumps({"state": "OFF"})
+            siren_payload = json.dumps({"alarm": False})
             client.publish(MQTT_TOPIC_SIREN, siren_payload)
             siren_state = "OFF"
             print(f"Published to siren: {siren_payload}")
 
-# Connect to MQTT
-client = mqtt.Client()
-client.on_message = on_message
-
+# Callback when connected to MQTT broker
 def on_connect(client, userdata, flags, rc):
     print("Connected to MQTT Broker!")
     client.subscribe(MQTT_TOPIC_SENSOR)
+    client.subscribe("$SYS/#")  # Subscribe to system topics
 
+# Callback for system messages
+def on_sys_message(client, userdata, msg):
+    print(f"System message: {msg.topic} {msg.payload.decode()}")
+
+# Connect to MQTT
+client = mqtt.Client()
+client.on_message = on_message
 client.on_connect = on_connect
+client.message_callback_add("$SYS/#", on_sys_message)
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
 # Start MQTT client in a separate thread
