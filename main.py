@@ -26,11 +26,15 @@ def on_message(client, userdata, msg):
 
         # Publish to the siren topic if the door is open
         if door_state == "Open":
-            client.publish(MQTT_TOPIC_SIREN, json.dumps({"state": "ON"}))
+            siren_payload = json.dumps({"state": "ON"})
+            client.publish(MQTT_TOPIC_SIREN, siren_payload)
             siren_state = "ON"
+            print(f"Published to siren: {siren_payload}")
         else:
-            client.publish(MQTT_TOPIC_SIREN, json.dumps({"state": "OFF"}))
+            siren_payload = json.dumps({"state": "OFF"})
+            client.publish(MQTT_TOPIC_SIREN, siren_payload)
             siren_state = "OFF"
+            print(f"Published to siren: {siren_payload}")
 
 # Connect to MQTT
 client = mqtt.Client()
