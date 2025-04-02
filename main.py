@@ -27,15 +27,23 @@ def on_message(client, userdata, msg):
 
         # Publish to the siren topic if the door is open
         if door_state == "Open":
-            siren_payload = json.dumps({"alarm": True})
-            client.publish(MQTT_TOPIC_SIREN, siren_payload)
-            siren_state = "ON"
-            print(f"Published to siren: {siren_payload}")
+            siren_payload = json.dumps({"alarm": True}).lower()
+            result = client.publish(MQTT_TOPIC_SIREN, siren_payload)
+            result.wait_for_publish()
+            if result.rc == mqtt.MQTT_ERR_SUCCESS:
+                print(f"Published to siren: {siren_payload}")
+                siren_state = "ON"
+            else:
+                print(f"Failed to publish to siren: {siren_payload}")
         else:
-            siren_payload = json.dumps({"alarm": False})
-            client.publish(MQTT_TOPIC_SIREN, siren_payload)
-            siren_state = "OFF"
-            print(f"Published to siren: {siren_payload}")
+            siren_payload = json.dumps({"alarm": False}).lower()
+            result = client.publish(MQTT_TOPIC_SIREN, siren_payload)
+            result.wait_for_publish()
+            if result.rc == mqtt.MQTT_ERR_SUCCESS:
+                print(f"Published to siren: {siren_payload}")
+                siren_state = "OFF"
+            else:
+                print(f"Failed to publish to siren: {siren_payload}")
 
 # Callback when connected to MQTT broker
 def on_connect(client, userdata, flags, rc):
