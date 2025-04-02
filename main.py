@@ -7,14 +7,16 @@ import threading
 # MQTT Broker Settings
 MQTT_BROKER = "localhost"  # Change if Mosquitto runs on another machine
 MQTT_PORT = 1883
-MQTT_TOPIC = "zigbee2mqtt/sensor"  # Replace with your sensor topic
+MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"  # Replace with your sensor topic
+MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"  # Replace with your siren topic
 
-# Global variable to store the door state
+# Global variables to store the door and siren states
 door_state = "Closed"
+siren_state = "OFF"
 
 # Callback when a message is received
 def on_message(client, userdata, msg):
-    global door_state
+    global door_state, siren_state
     payload = json.loads(msg.payload.decode())
 
     # Extract the 'contact' state (True = Closed, False = Open)
@@ -22,13 +24,21 @@ def on_message(client, userdata, msg):
         door_state = "Closed" if payload["contact"] else "Open"
         print(f"Door/Window State: {door_state}")
 
+        # Publish to the siren topic if the door is open
+        if door_state == "Open":
+            client.publish(MQTT_TOPIC_SIREN, json.dumps({"state": "ON"}))
+            siren_state = "ON"
+        else:
+            client.publish(MQTT_TOPIC_SIREN, json.dumps({"state": "OFF"}))
+            siren_state = "OFF"
+
 # Connect to MQTT
 client = mqtt.Client()
 client.on_message = on_message
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
-# Subscribe to the topic
-client.subscribe(MQTT_TOPIC)
+# Subscribe to the sensor topic
+client.subscribe(MQTT_TOPIC_SENSOR)
 
 # Start MQTT client in a separate thread
 def start_mqtt():
@@ -88,7 +98,8 @@ def update_main_content(pathname, n_intervals):
     if pathname == '/sub1' or pathname == '/':
         return html.Div([
             html.Img(src=door_icon, style={'width': '100px', 'height': '100px'}),
-            html.Div(f"Door/Window State: {door_state}")
+            html.Div(f"Door/Window State: {door_state}"),
+            html.Div(f"Siren State: {siren_state}")
         ]), html.Div()
     elif pathname == '/sub2':
         return html.Div("Content for Sub-option 2"), html.Div()
