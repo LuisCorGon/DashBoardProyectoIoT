@@ -69,6 +69,7 @@ main_layout = dbc.Container(
                 ),
             ],
         ),
+        dcc.Interval(id='interval-component', interval=1*1000, n_intervals=0)  # Update every second
     ],
     fluid=True,
     style={'height': '100vh'}
@@ -77,14 +78,14 @@ main_layout = dbc.Container(
 # Define the app layout
 app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 
-# Callback to update the main content based on the URL
+# Callback to update the main content based on the URL and interval
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
-    [Input('url', 'pathname')]
+    [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
 )
-def update_main_content(pathname):
+def update_main_content(pathname, n_intervals):
+    door_icon = "closed_door.png" if door_state == "Closed" else "open_door.png"
     if pathname == '/sub1' or pathname == '/':
-        door_icon = "closed_door.png" if door_state == "Closed" else "open_door.png"
         return html.Div([
             html.Img(src=door_icon, style={'width': '100px', 'height': '100px'}),
             html.Div(f"Door/Window State: {door_state}")
