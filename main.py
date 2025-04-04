@@ -39,12 +39,16 @@ def on_message(client, userdata, msg):
             print(f"Motion Sensor 1 State: {motion_state_1}")
             if motion_state_1 == "Active":
                 trigger_siren(True)
+            else:
+                trigger_siren(False)
     elif msg.topic == MQTT_TOPIC_MOTION_2:
         if "occupancy" in payload:
             motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
             print(f"Motion Sensor 2 State: {motion_state_2}")
             if motion_state_2 == "Active":
                 trigger_siren(True)
+            else:
+                trigger_siren(False)
 
 def trigger_siren(state):
     global siren_state
