@@ -1,4 +1,4 @@
-from dash import Dash, html, dcc, Input, Output
+from dash import Dash, html, dcc, Input, Output, State
 import dash_bootstrap_components as dbc
 import paho.mqtt.client as mqtt
 import json
@@ -19,6 +19,7 @@ siren_state = "OFF"
 def on_message(client, userdata, msg):
     global door_state, siren_state
     payload = json.loads(msg.payload.decode())
+    print(f"Received message on topic {msg.topic}: {payload}")
 
     # Extract the 'contact' state (True = Closed, False = Open)
     if "contact" in payload:
@@ -29,7 +30,6 @@ def on_message(client, userdata, msg):
         if door_state == "Open":
             siren_payload = json.dumps({"alarm": True}).lower()
             result = client.publish(MQTT_TOPIC_SIREN, siren_payload)
-            result.wait_for_publish()
             if result.rc == mqtt.MQTT_ERR_SUCCESS:
                 print(f"Published to siren: {siren_payload}")
                 siren_state = "ON"
@@ -38,7 +38,6 @@ def on_message(client, userdata, msg):
         else:
             siren_payload = json.dumps({"alarm": False}).lower()
             result = client.publish(MQTT_TOPIC_SIREN, siren_payload)
-            result.wait_for_publish()
             if result.rc == mqtt.MQTT_ERR_SUCCESS:
                 print(f"Published to siren: {siren_payload}")
                 siren_state = "OFF"
@@ -58,10 +57,14 @@ def on_devices_message(client, userdata, msg):
     for device in devices:
         print(f"- {device['friendly_name']}")
 
+def on_publish(client, userdata, mid):
+    print(f"Message {mid} has been published.")
+
 # Connect to MQTT
 client = mqtt.Client()
 client.on_message = on_message
 client.on_connect = on_connect
+client.on_publish = on_publish
 client.message_callback_add(MQTT_TOPIC_DEVICES, on_devices_message)
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
@@ -99,6 +102,7 @@ main_layout = dbc.Container(
                                         'marginBottom': '10px'}),
                         html.Div(id='main-content-2',
                                  style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}),
+                        html.Button('Start Siren', id='start-siren-button', n_clicks=0)
                     ],
                     width=10
                 ),
@@ -130,6 +134,21 @@ def update_main_content(pathname, n_intervals):
         return html.Div("Content for Sub-option 2"), html.Div()
     else:
         return html.Div("Content for Sub-option 1"), html.Div()
+
+# Callback to start the siren manually
+@app.callback(
+    Output('start-siren-button', 'n_clicks'),
+    [Input('start-siren-button', 'n_clicks')]
+)
+def start_siren(n_clicks):
+    if n_clicks > 0:
+        siren_payload = json.dumps({"alarm": True}).lower()
+        result = client.publish(MQTT_TOPIC_SIREN, siren_payload)
+        if result.rc == mqtt.MQTT_ERR_SUCCESS:
+            print(f"Manually started siren: {siren_payload}")
+        else:
+            print(f"Failed to manually start siren: {siren_payload}")
+    return 0
 
 if __name__ == '__main__':
     app.run(debug=True)
