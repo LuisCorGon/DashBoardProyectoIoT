@@ -10,45 +10,59 @@ MQTT_PORT = 1883
 MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"  # Replace with your sensor topic
 MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"  # Replace with your siren topic
 MQTT_TOPIC_DEVICES = "zigbee2mqtt/bridge/devices"  # Topic to get connected devices
+MQTT_TOPIC_MOTION_1 = "zigbee2mqtt/minisensor_1"  # Motion sensor 1 topic
+MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"  # Motion sensor 2 topic
 
-# Global variables to store the door and siren states
+# Global variables to store the door, siren, and motion sensor states
 door_state = "Closed"
 siren_state = "OFF"
+motion_state_1 = "Inactive"
+motion_state_2 = "Inactive"
 
 # Callback when a message is received
 def on_message(client, userdata, msg):
-    global door_state, siren_state
+    global door_state, siren_state, motion_state_1, motion_state_2
     payload = json.loads(msg.payload.decode())
     print(f"Received message on topic {msg.topic}: {payload}")
 
-    # Extract the 'contact' state (True = Closed, False = Open)
-    if "contact" in payload:
-        door_state = "Closed" if payload["contact"] else "Open"
-        print(f"Door/Window State: {door_state}")
+    if msg.topic == MQTT_TOPIC_SENSOR:
+        if "contact" in payload:
+            door_state = "Closed" if payload["contact"] else "Open"
+            print(f"Door/Window State: {door_state}")
+            if door_state == "Open":
+                trigger_siren(True)
+            else:
+                trigger_siren(False)
+    elif msg.topic == MQTT_TOPIC_MOTION_1:
+        if "occupancy" in payload:
+            motion_state_1 = "Active" if payload["occupancy"] else "Inactive"
+            print(f"Motion Sensor 1 State: {motion_state_1}")
+            if motion_state_1 == "Active":
+                trigger_siren(True)
+    elif msg.topic == MQTT_TOPIC_MOTION_2:
+        if "occupancy" in payload:
+            motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
+            print(f"Motion Sensor 2 State: {motion_state_2}")
+            if motion_state_2 == "Active":
+                trigger_siren(True)
 
-        # Publish to the siren topic if the door is open
-        if door_state == "Open":
-            siren_payload = json.dumps({"alarm": True}).lower()
-            result = client.publish(MQTT_TOPIC_SIREN, siren_payload)
-            if result.rc == mqtt.MQTT_ERR_SUCCESS:
-                print(f"Published to siren: {siren_payload}")
-                siren_state = "ON"
-            else:
-                print(f"Failed to publish to siren: {siren_payload}")
-        else:
-            siren_payload = json.dumps({"alarm": False}).lower()
-            result = client.publish(MQTT_TOPIC_SIREN, siren_payload)
-            if result.rc == mqtt.MQTT_ERR_SUCCESS:
-                print(f"Published to siren: {siren_payload}")
-                siren_state = "OFF"
-            else:
-                print(f"Failed to publish to siren: {siren_payload}")
+def trigger_siren(state):
+    global siren_state
+    siren_payload = json.dumps({"alarm": state}).lower()
+    result = client.publish(f"{MQTT_TOPIC_SIREN}/set", siren_payload)
+    if result.rc == mqtt.MQTT_ERR_SUCCESS:
+        siren_state = "ON" if state else "OFF"
+        print(f"Published to siren: {siren_payload}")
+    else:
+        print(f"Failed to publish to siren: {siren_payload}")
 
 # Callback when connected to MQTT broker
 def on_connect(client, userdata, flags, rc):
     print("Connected to MQTT Broker!")
     client.subscribe(MQTT_TOPIC_SENSOR)
     client.subscribe(MQTT_TOPIC_DEVICES)  # Subscribe to devices topic
+    client.subscribe(MQTT_TOPIC_MOTION_1)  # Subscribe to motion sensor 1
+    client.subscribe(MQTT_TOPIC_MOTION_2)  # Subscribe to motion sensor 2
 
 # Callback for devices messages
 def on_devices_message(client, userdata, msg):
@@ -76,6 +90,7 @@ def start_mqtt():
 mqtt_thread = threading.Thread(target=start_mqtt)
 mqtt_thread.start()
 
+# Add buttons to manually start and stop the siren
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
 # Layout for the main screen with sidebar
@@ -102,7 +117,6 @@ main_layout = dbc.Container(
                                         'marginBottom': '10px'}),
                         html.Div(id='main-content-2',
                                  style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}),
-                        html.Button('Start Siren', id='start-siren-button', n_clicks=0)
                     ],
                     width=10
                 ),
@@ -123,12 +137,18 @@ app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
     [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
 )
 def update_main_content(pathname, n_intervals):
-    door_icon = "closed_door.png" if door_state == "Closed" else "open_door.png"
     if pathname == '/sub1' or pathname == '/':
         return html.Div([
-            html.Img(src=door_icon, style={'width': '100px', 'height': '100px'}),
-            html.Div(f"Door/Window State: {door_state}"),
-            html.Div(f"Siren State: {siren_state}")
+            dbc.Row([
+                dbc.Col(html.Div(f"Door/Window State: {door_state}"), width=3),
+                dbc.Col(html.Div(f"Motion Sensor 1 State: {motion_state_1}"), width=3),
+                dbc.Col(html.Div(f"Motion Sensor 2 State: {motion_state_2}"), width=3),
+                dbc.Col(html.Div(f"Siren State: {siren_state}"), width=3)
+            ]),
+            html.Div([
+                html.Button('Start Siren', id='start-siren-button', n_clicks=0),
+                html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
+            ], style={'marginTop': '10px'})
         ]), html.Div()
     elif pathname == '/sub2':
         return html.Div("Content for Sub-option 2"), html.Div()
@@ -142,12 +162,17 @@ def update_main_content(pathname, n_intervals):
 )
 def start_siren(n_clicks):
     if n_clicks > 0:
-        siren_payload = json.dumps({"alarm": True}).lower()
-        result = client.publish(MQTT_TOPIC_SIREN, siren_payload)
-        if result.rc == mqtt.MQTT_ERR_SUCCESS:
-            print(f"Manually started siren: {siren_payload}")
-        else:
-            print(f"Failed to manually start siren: {siren_payload}")
+        trigger_siren(True)
+    return 0
+
+# Callback to stop the siren manually
+@app.callback(
+    Output('stop-siren-button', 'n_clicks'),
+    [Input('stop-siren-button', 'n_clicks')]
+)
+def stop_siren(n_clicks):
+    if n_clicks > 0:
+        trigger_siren(False)
     return 0
 
 if __name__ == '__main__':
