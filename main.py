@@ -30,8 +30,7 @@ motion_state_2 = "Inactive"
 
 # Track last time we heard from each device
 last_received = {topic: time.time() for topic in EXPECTED_DEVICES.values()}
-NO_SIGNAL_THRESHOLD = 30
-PING_INTERVAL = 5
+PING_INTERVAL = 5  # seconds
 
 # MQTT client
 client = mqtt.Client()
@@ -109,10 +108,8 @@ def get_display_state(topic, label, current_state):
     last = last_received.get(topic, now)
     diff = now - last
 
-    if diff > NO_SIGNAL_THRESHOLD:
-        minutes = int(diff // 60)
-        seconds = int(diff % 60)
-        return f"{label}: No Signal ({minutes}m {seconds}s ago)"
+    if diff > PING_INTERVAL * 2:
+        return f"{label}: No Signal"
     return f"{label}: {current_state}"
 
 main_layout = dbc.Container([
