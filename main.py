@@ -90,6 +90,14 @@ def start_mqtt():
 mqtt_thread = threading.Thread(target=start_mqtt)
 mqtt_thread.start()
 
+# Check initial connection status of devices
+def check_initial_connection():
+    for name, topic in EXPECTED_DEVICES.items():
+        client.publish("zigbee2mqtt/bridge/request/device", json.dumps({"id": name}))
+        time.sleep(1)  # Give some time for the device to respond
+
+check_initial_connection()
+
 # Periodically send ping requests to all devices
 def ping_devices_loop():
     while True:
