@@ -1,54 +1,58 @@
-from dash import Dash, html, dcc, Input, Output, State
+import time
+from dash import Dash, html, dcc, Input, Output
 import dash_bootstrap_components as dbc
 import paho.mqtt.client as mqtt
 import json
 import threading
 
 # MQTT Broker Settings
-MQTT_BROKER = "localhost"  # Change if Mosquitto runs on another machine
+MQTT_BROKER = "localhost"
 MQTT_PORT = 1883
-MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"  # Replace with your sensor topic
-MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"  # Replace with your siren topic
-MQTT_TOPIC_DEVICES = "zigbee2mqtt/bridge/devices"  # Topic to get connected devices
-MQTT_TOPIC_MOTION_1 = "zigbee2mqtt/minisensor_1"  # Motion sensor 1 topic
-MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"  # Motion sensor 2 topic
+MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"
+MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"
+MQTT_TOPIC_DEVICES = "zigbee2mqtt/bridge/devices"
+MQTT_TOPIC_MOTION_1 = "zigbee2mqtt/minisensor_1"
+MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"
 
-# Global variables to store the door, siren, and motion sensor states
+# Track device presence and state
+EXPECTED_DEVICES = {
+    "sensor": MQTT_TOPIC_SENSOR,
+    "alarma": MQTT_TOPIC_SIREN,
+    "minisensor_1": MQTT_TOPIC_MOTION_1,
+    "minisensor_2": MQTT_TOPIC_MOTION_2
+}
+
 door_state = "Closed"
 siren_state = "OFF"
 motion_state_1 = "Inactive"
 motion_state_2 = "Inactive"
 
-# Callback when a message is received
+last_received = {
+    MQTT_TOPIC_SENSOR: time.time(),
+    MQTT_TOPIC_MOTION_1: time.time(),
+    MQTT_TOPIC_MOTION_2: time.time(),
+    MQTT_TOPIC_SIREN: time.time()
+}
+
+device_presence = {name: False for name in EXPECTED_DEVICES}
+NO_SIGNAL_THRESHOLD = 10  # seconds
+
+# Handle incoming MQTT messages
 def on_message(client, userdata, msg):
-    global door_state, siren_state, motion_state_1, motion_state_2
+    global door_state, siren_state, motion_state_1, motion_state_2, last_received
     payload = json.loads(msg.payload.decode())
+    last_received[msg.topic] = time.time()
     print(f"Received message on topic {msg.topic}: {payload}")
 
-    if msg.topic == MQTT_TOPIC_SENSOR:
-        if "contact" in payload:
-            door_state = "Closed" if payload["contact"] else "Open"
-            print(f"Door/Window State: {door_state}")
-            if door_state == "Open":
-                trigger_siren(True)
-            else:
-                trigger_siren(False)
-    elif msg.topic == MQTT_TOPIC_MOTION_1:
-        if "occupancy" in payload:
-            motion_state_1 = "Active" if payload["occupancy"] else "Inactive"
-            print(f"Motion Sensor 1 State: {motion_state_1}")
-            if motion_state_1 == "Active":
-                trigger_siren(True)
-            else:
-                trigger_siren(False)
-    elif msg.topic == MQTT_TOPIC_MOTION_2:
-        if "occupancy" in payload:
-            motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
-            print(f"Motion Sensor 2 State: {motion_state_2}")
-            if motion_state_2 == "Active":
-                trigger_siren(True)
-            else:
-                trigger_siren(False)
+    if msg.topic == MQTT_TOPIC_SENSOR and "contact" in payload:
+        door_state = "Closed" if payload["contact"] else "Open"
+        trigger_siren(door_state == "Open")
+    elif msg.topic == MQTT_TOPIC_MOTION_1 and "occupancy" in payload:
+        motion_state_1 = "Active" if payload["occupancy"] else "Inactive"
+        trigger_siren(motion_state_1 == "Active")
+    elif msg.topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
+        motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
+        trigger_siren(motion_state_2 == "Active")
 
 def trigger_siren(state):
     global siren_state
@@ -60,82 +64,96 @@ def trigger_siren(state):
     else:
         print(f"Failed to publish to siren: {siren_payload}")
 
-# Callback when connected to MQTT broker
 def on_connect(client, userdata, flags, rc):
     print("Connected to MQTT Broker!")
     client.subscribe(MQTT_TOPIC_SENSOR)
-    client.subscribe(MQTT_TOPIC_DEVICES)  # Subscribe to devices topic
-    client.subscribe(MQTT_TOPIC_MOTION_1)  # Subscribe to motion sensor 1
-    client.subscribe(MQTT_TOPIC_MOTION_2)  # Subscribe to motion sensor 2
+    client.subscribe(MQTT_TOPIC_DEVICES)
+    client.subscribe(MQTT_TOPIC_MOTION_1)
+    client.subscribe(MQTT_TOPIC_MOTION_2)
 
-# Callback for devices messages
 def on_devices_message(client, userdata, msg):
+    global device_presence, last_received
     devices = json.loads(msg.payload.decode())
+    found_names = [d['friendly_name'] for d in devices]
+
     print("Connected Zigbee devices:")
     for device in devices:
         print(f"- {device['friendly_name']}")
 
-def on_publish(client, userdata, mid):
-    print(f"Message {mid} has been published.")
+    for name, topic in EXPECTED_DEVICES.items():
+        if name in found_names:
+            device_presence[name] = True
+        else:
+            device_presence[name] = False
+            last_received[topic] = 0  # Trigger 'No Signal'
 
-# Connect to MQTT
+def on_publish(client, userdata, mid):
+    print(f"Message {mid} published.")
+
+# MQTT Setup
 client = mqtt.Client()
-client.on_message = on_message
 client.on_connect = on_connect
+client.on_message = on_message
 client.on_publish = on_publish
 client.message_callback_add(MQTT_TOPIC_DEVICES, on_devices_message)
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
-# Start MQTT client in a separate thread
 def start_mqtt():
     print("Listening for sensor updates...")
     client.loop_forever()
 
+def check_devices_loop():
+    while True:
+        client.publish("zigbee2mqtt/bridge/request/devices", "")
+        time.sleep(5)
+
 mqtt_thread = threading.Thread(target=start_mqtt)
 mqtt_thread.start()
 
-# Add buttons to manually start and stop the siren
+device_check_thread = threading.Thread(target=check_devices_loop)
+device_check_thread.start()
+
+# Dash App
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
-# Layout for the main screen with sidebar
+def get_display_state(topic, label, current_state):
+    now = time.time()
+    time_diff = now - last_received.get(topic, 0)
+
+    for name, dev_topic in EXPECTED_DEVICES.items():
+        if dev_topic == topic and not device_presence.get(name, False):
+            return f"{label}: No Signal (Not Found)"
+
+    if time_diff > NO_SIGNAL_THRESHOLD:
+        return f"{label}: No Signal ({int(time_diff)}s ago)"
+    return f"{label}: {current_state}"
+
+# Layout
 main_layout = dbc.Container(
     [
-        dbc.Row(
-            [
-                dbc.Col(
-                    dbc.Nav(
-                        [
-                            dbc.NavItem(dcc.Link("Sub-option 1", href="/sub1", className="nav-link")),
-                            dbc.NavItem(dcc.Link("Sub-option 2", href="/sub2", className="nav-link")),
-                        ],
-                        vertical=True,
-                        pills=True,
-                    ),
-                    width=2,
-                    style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '100vh'}
-                ),
-                dbc.Col(
-                    [
-                        html.Div(id='main-content-1',
-                                 style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh',
-                                        'marginBottom': '10px'}),
-                        html.Div(id='main-content-2',
-                                 style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}),
-                    ],
-                    width=10
-                ),
-            ],
-        ),
-        dcc.Interval(id='interval-component', interval=1*1000, n_intervals=0)  # Update every second
+        dbc.Row([
+            dbc.Col(
+                dbc.Nav([
+                    dbc.NavItem(dcc.Link("Sub-option 1", href="/sub1", className="nav-link")),
+                    dbc.NavItem(dcc.Link("Sub-option 2", href="/sub2", className="nav-link")),
+                ], vertical=True, pills=True),
+                width=2,
+                style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '100vh'}
+            ),
+            dbc.Col([
+                html.Div(id='main-content-1', style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh', 'marginBottom': '10px'}),
+                html.Div(id='main-content-2', style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}),
+            ], width=10),
+        ]),
+        dcc.Interval(id='interval-component', interval=5*1000, n_intervals=0)
     ],
     fluid=True,
     style={'height': '100vh'}
 )
 
-# Define the app layout
 app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 
-# Callback to update the main content based on the URL and interval
+# Callbacks
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
     [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
@@ -144,10 +162,10 @@ def update_main_content(pathname, n_intervals):
     if pathname == '/sub1' or pathname == '/':
         return html.Div([
             dbc.Row([
-                dbc.Col(html.Div(f"Door/Window State: {door_state}"), width=3),
-                dbc.Col(html.Div(f"Motion Sensor 1 State: {motion_state_1}"), width=3),
-                dbc.Col(html.Div(f"Motion Sensor 2 State: {motion_state_2}"), width=3),
-                dbc.Col(html.Div(f"Siren State: {siren_state}"), width=3)
+                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_SENSOR, "Door/Window", door_state)), width=3),
+                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_MOTION_1, "Motion Sensor 1", motion_state_1)), width=3),
+                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_MOTION_2, "Motion Sensor 2", motion_state_2)), width=3),
+                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_SIREN, "Siren", siren_state)), width=3),
             ]),
             html.Div([
                 html.Button('Start Siren', id='start-siren-button', n_clicks=0),
@@ -159,7 +177,6 @@ def update_main_content(pathname, n_intervals):
     else:
         return html.Div("Content for Sub-option 1"), html.Div()
 
-# Callback to start the siren manually
 @app.callback(
     Output('start-siren-button', 'n_clicks'),
     [Input('start-siren-button', 'n_clicks')]
@@ -169,7 +186,6 @@ def start_siren(n_clicks):
         trigger_siren(True)
     return 0
 
-# Callback to stop the siren manually
 @app.callback(
     Output('stop-siren-button', 'n_clicks'),
     [Input('stop-siren-button', 'n_clicks')]
