@@ -30,7 +30,8 @@ motion_state_2 = "Inactive"
 
 # Track last time we heard from each device
 last_received = {topic: time.time() for topic in EXPECTED_DEVICES.values()}
-NO_SIGNAL_THRESHOLD = 60  # seconds (1 minute)
+NO_SIGNAL_THRESHOLD = 30
+PING_INTERVAL = 5
 
 # MQTT client
 client = mqtt.Client()
@@ -95,7 +96,7 @@ def ping_devices_loop():
     while True:
         for name in EXPECTED_DEVICES:
             client.publish("zigbee2mqtt/bridge/request/device", json.dumps({"id": name}))
-        time.sleep(5)
+        time.sleep(PING_INTERVAL)
 
 ping_thread = threading.Thread(target=ping_devices_loop)
 ping_thread.start()
@@ -125,7 +126,7 @@ main_layout = dbc.Container([
             html.Div(id='main-content-2', style={'backgroundColor': '#ddd', 'height': '50vh'}),
         ], width=10),
     ]),
-    dcc.Interval(id='interval-component', interval=5 * 1000, n_intervals=0)
+    dcc.Interval(id='interval-component', interval=PING_INTERVAL * 1000, n_intervals=0)
 ], fluid=True, style={'height': '100vh'})
 
 app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
