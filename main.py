@@ -29,7 +29,7 @@ motion_state_1 = "Inactive"
 motion_state_2 = "Inactive"
 
 # Track last time we heard from each device
-last_received = {topic: 0 for topic in EXPECTED_DEVICES.values()}
+last_received = {topic: time.time() for topic in EXPECTED_DEVICES.values()}
 NO_SIGNAL_THRESHOLD = 60  # seconds (1 minute)
 
 # MQTT client
@@ -68,7 +68,7 @@ def on_publish(client, userdata, mid):
 
 client.on_connect = on_connect
 client.on_message = on_message
-client.on_publish = on_publish
+#client.on_publish = on_publish
 
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
@@ -105,7 +105,7 @@ app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
 def get_display_state(topic, label, current_state):
     now = time.time()
-    last = last_received.get(topic, 0)
+    last = last_received.get(topic, now)
     diff = now - last
 
     if diff > NO_SIGNAL_THRESHOLD:
