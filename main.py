@@ -118,14 +118,13 @@ app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
     [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
 )
 def update_main_content(pathname, _):
-    now = time.time()
     if pathname in ['/sub1', '/']:
         return html.Div([
             dbc.Row([
-                dbc.Col(html.Div(f"Door/Window: {'No Signal' if (now - last_received.get(MQTT_TOPIC_SENSOR, now)) > 10 else door_state}"), width=3),
-                dbc.Col(html.Div(f"Motion Sensor 1: {'No Signal' if (now - last_received.get(MQTT_TOPIC_MOTION_1, now)) > 10 else motion_state_1}"), width=3),
-                dbc.Col(html.Div(f"Motion Sensor 2: {'No Signal' if (now - last_received.get(MQTT_TOPIC_MOTION_2, now)) > 10 else motion_state_2}"), width=3),
-                dbc.Col(html.Div(f"Siren: {'No Signal' if (now - last_received.get(MQTT_TOPIC_SIREN, now)) > 10 else siren_state}"), width=3),
+                dbc.Col(html.Div(f"Door/Window: {door_state}"), width=3),
+                dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}"), width=3),
+                dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}"), width=3),
+                dbc.Col(html.Div(f"Siren: {siren_state}"), width=3),
             ]),
             html.Div([
                 html.Button('Start Siren', id='start-siren-button', n_clicks=0),
