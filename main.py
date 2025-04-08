@@ -95,15 +95,7 @@ check_initial_connection()
 # Dash App
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
-def get_display_state(topic, label, current_state):
-    now = time.time()
-    last = last_received.get(topic, now)
-    diff = now - last
-
-    if diff > 10:  # Arbitrary timeout for "No Signal"
-        return f"{label}: No Signal"
-    return f"{label}: {current_state}"
-
+# Add this back to the layout
 main_layout = dbc.Container([
     dbc.Row([
         dbc.Col(dbc.Nav([
@@ -114,23 +106,26 @@ main_layout = dbc.Container([
             html.Div(id='main-content-1', style={'backgroundColor': '#ddd', 'height': '50vh', 'marginBottom': '10px'}),
             html.Div(id='main-content-2', style={'backgroundColor': '#ddd', 'height': '50vh'}),
         ], width=10),
-    ])
+    ]),
+    dcc.Interval(id='interval-component', interval=5000, n_intervals=0)  # Trigger every 5 seconds
 ], fluid=True, style={'height': '100vh'})
 
 app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 
+# Update the callback to include the interval component
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
-    [Input('url', 'pathname')]
+    [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
 )
-def update_main_content(pathname):
+def update_main_content(pathname, _):
+    now = time.time()
     if pathname in ['/sub1', '/']:
         return html.Div([
             dbc.Row([
-                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_SENSOR, "Door/Window", door_state)), width=3),
-                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_MOTION_1, "Motion Sensor 1", motion_state_1)), width=3),
-                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_MOTION_2, "Motion Sensor 2", motion_state_2)), width=3),
-                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_SIREN, "Siren", siren_state)), width=3),
+                dbc.Col(html.Div(f"Door/Window: {'No Signal' if (now - last_received.get(MQTT_TOPIC_SENSOR, now)) > 10 else door_state}"), width=3),
+                dbc.Col(html.Div(f"Motion Sensor 1: {'No Signal' if (now - last_received.get(MQTT_TOPIC_MOTION_1, now)) > 10 else motion_state_1}"), width=3),
+                dbc.Col(html.Div(f"Motion Sensor 2: {'No Signal' if (now - last_received.get(MQTT_TOPIC_MOTION_2, now)) > 10 else motion_state_2}"), width=3),
+                dbc.Col(html.Div(f"Siren: {'No Signal' if (now - last_received.get(MQTT_TOPIC_SIREN, now)) > 10 else siren_state}"), width=3),
             ]),
             html.Div([
                 html.Button('Start Siren', id='start-siren-button', n_clicks=0),
