@@ -23,102 +23,56 @@ EXPECTED_DEVICES = {
 }
 
 # States
-door_state = "Closed"
-siren_state = "OFF"
-motion_state_1 = "Inactive"
-motion_state_2 = "Inactive"
-
-# Track last time we heard from each device
-last_received = {topic: time.time() for topic in EXPECTED_DEVICES.values()}
-PING_INTERVAL = 5  # seconds
+device_states = {name: "Unknown" for name in EXPECTED_DEVICES}
 
 # MQTT client
 client = mqtt.Client()
 
 # MQTT callbacks
 def on_message(client, userdata, msg):
-    global door_state, siren_state, motion_state_1, motion_state_2, last_received
+    global device_states
     topic = msg.topic
-    payload = json.loads(msg.payload.decode())
-    last_received[topic] = time.time()
-    print(f"[MSG] {topic}: {payload}")
-
-    if topic == MQTT_TOPIC_SENSOR and "contact" in payload:
-        door_state = "Closed" if payload["contact"] else "Open"
-        trigger_siren(door_state == "Open")
-
-    elif topic == MQTT_TOPIC_MOTION_1 and "occupancy" in payload:
-        motion_state_1 = "Active" if payload["occupancy"] else "Inactive"
-        trigger_siren(motion_state_1 == "Active")
-
-    elif topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
-        motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
-        trigger_siren(motion_state_2 == "Active")
-
-    elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
-        siren_state = "ON" if payload["alarm"] else "OFF"
+    for name, expected_topic in EXPECTED_DEVICES.items():
+        if topic == expected_topic:
+            device_states[name] = "Connected"
+            print(f"[MSG] {name}: Connected")
 
 def on_connect(client, userdata, flags, rc):
     print("[MQTT] Connected.")
     for topic in EXPECTED_DEVICES.values():
         client.subscribe(topic)
 
-def on_publish(client, userdata, mid):
-    print(f"[MQTT] Message {mid} published.")
-
 client.on_connect = on_connect
 client.on_message = on_message
-#client.on_publish = on_publish
-
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
-def trigger_siren(state):
-    global siren_state
-    payload = json.dumps({"alarm": state}).lower()
-    result = client.publish(f"{MQTT_TOPIC_SIREN}/set", payload)
-    if result.rc == mqtt.MQTT_ERR_SUCCESS:
-        siren_state = "ON" if state else "OFF"
-        print(f"[SIREN] Set to {siren_state}")
-    else:
-        print("[SIREN] Failed to send command.")
-
-# MQTT loop thread
+# Start MQTT loop in a separate thread
 def start_mqtt():
-    print("[MQTT] Loop started.")
     client.loop_forever()
 
 mqtt_thread = threading.Thread(target=start_mqtt)
 mqtt_thread.start()
 
-# Check initial connection status of devices
+# Perform a single check for connected devices
 def check_initial_connection():
     for name, topic in EXPECTED_DEVICES.items():
         client.publish("zigbee2mqtt/bridge/request/device", json.dumps({"id": name}))
-        time.sleep(1)  # Give some time for the device to respond
+    time.sleep(2)  # Wait for responses
+
+    # Update device states based on responses
+    for name in EXPECTED_DEVICES:
+        if device_states[name] == "Unknown":
+            device_states[name] = "No Signal"
+            print(f"{name}: No Signal")
 
 check_initial_connection()
-
-# Periodically send ping requests to all devices
-def ping_devices_loop():
-    while True:
-        for name in EXPECTED_DEVICES:
-            client.publish("zigbee2mqtt/bridge/request/device", json.dumps({"id": name}))
-        time.sleep(PING_INTERVAL)
-
-ping_thread = threading.Thread(target=ping_devices_loop)
-ping_thread.start()
 
 # Dash App
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
-def get_display_state(topic, label, current_state):
-    now = time.time()
-    last = last_received.get(topic, now)
-    diff = now - last
-
-    if diff > PING_INTERVAL * 2:
-        return f"{label}: No Signal"
-    return f"{label}: {current_state}"
+def get_display_state(name, label):
+    state = device_states.get(name, "Unknown")
+    return f"{label}: {state}"
 
 main_layout = dbc.Container([
     dbc.Row([
@@ -130,24 +84,23 @@ main_layout = dbc.Container([
             html.Div(id='main-content-1', style={'backgroundColor': '#ddd', 'height': '50vh', 'marginBottom': '10px'}),
             html.Div(id='main-content-2', style={'backgroundColor': '#ddd', 'height': '50vh'}),
         ], width=10),
-    ]),
-    dcc.Interval(id='interval-component', interval=PING_INTERVAL * 1000, n_intervals=0)
+    ])
 ], fluid=True, style={'height': '100vh'})
 
 app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
-    [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
+    [Input('url', 'pathname')]
 )
-def update_main_content(pathname, _):
+def update_main_content(pathname):
     if pathname in ['/sub1', '/']:
         return html.Div([
             dbc.Row([
-                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_SENSOR, "Door/Window", door_state)), width=3),
-                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_MOTION_1, "Motion Sensor 1", motion_state_1)), width=3),
-                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_MOTION_2, "Motion Sensor 2", motion_state_2)), width=3),
-                dbc.Col(html.Div(get_display_state(MQTT_TOPIC_SIREN, "Siren", siren_state)), width=3),
+                dbc.Col(html.Div(get_display_state("sensor", "Door/Window")), width=3),
+                dbc.Col(html.Div(get_display_state("minisensor_1", "Motion Sensor 1")), width=3),
+                dbc.Col(html.Div(get_display_state("minisensor_2", "Motion Sensor 2")), width=3),
+                dbc.Col(html.Div(get_display_state("alarma", "Siren")), width=3),
             ]),
             html.Div([
                 html.Button('Start Siren', id='start-siren-button', n_clicks=0),
@@ -176,6 +129,16 @@ def stop_siren(n_clicks):
     if n_clicks > 0:
         trigger_siren(False)
     return 0
+
+def trigger_siren(state):
+    global device_states
+    payload = json.dumps({"alarm": state}).lower()
+    result = client.publish(f"{MQTT_TOPIC_SIREN}/set", payload)
+    if result.rc == mqtt.MQTT_ERR_SUCCESS:
+        device_states["alarma"] = "ON" if state else "OFF"
+        print(f"[SIREN] Set to {device_states['alarma']}")
+    else:
+        print("[SIREN] Failed to send command.")
 
 if __name__ == '__main__':
     app.run(debug=True)
