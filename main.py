@@ -30,7 +30,6 @@ motion_state_2 = "Inactive"
 
 # Track last time we heard from each device
 last_received = {topic: time.time() for topic in EXPECTED_DEVICES.values()}
-PING_INTERVAL = 5  # seconds
 
 # MQTT client
 client = mqtt.Client()
@@ -63,13 +62,8 @@ def on_connect(client, userdata, flags, rc):
     for topic in EXPECTED_DEVICES.values():
         client.subscribe(topic)
 
-def on_publish(client, userdata, mid):
-    print(f"[MQTT] Message {mid} published.")
-
 client.on_connect = on_connect
 client.on_message = on_message
-#client.on_publish = on_publish
-
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
 def trigger_siren(state):
@@ -98,16 +92,6 @@ def check_initial_connection():
 
 check_initial_connection()
 
-# Periodically send ping requests to all devices
-def ping_devices_loop():
-    while True:
-        for name in EXPECTED_DEVICES:
-            client.publish("zigbee2mqtt/bridge/request/device", json.dumps({"id": name}))
-        time.sleep(PING_INTERVAL)
-
-ping_thread = threading.Thread(target=ping_devices_loop)
-ping_thread.start()
-
 # Dash App
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
@@ -116,7 +100,7 @@ def get_display_state(topic, label, current_state):
     last = last_received.get(topic, now)
     diff = now - last
 
-    if diff > PING_INTERVAL * 2:
+    if diff > 10:  # Arbitrary timeout for "No Signal"
         return f"{label}: No Signal"
     return f"{label}: {current_state}"
 
@@ -130,17 +114,16 @@ main_layout = dbc.Container([
             html.Div(id='main-content-1', style={'backgroundColor': '#ddd', 'height': '50vh', 'marginBottom': '10px'}),
             html.Div(id='main-content-2', style={'backgroundColor': '#ddd', 'height': '50vh'}),
         ], width=10),
-    ]),
-    dcc.Interval(id='interval-component', interval=PING_INTERVAL * 1000, n_intervals=0)
+    ])
 ], fluid=True, style={'height': '100vh'})
 
 app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
-    [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
+    [Input('url', 'pathname')]
 )
-def update_main_content(pathname, _):
+def update_main_content(pathname):
     if pathname in ['/sub1', '/']:
         return html.Div([
             dbc.Row([
