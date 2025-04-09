@@ -10,10 +10,14 @@ MQTT_BROKER = "localhost"
 MQTT_PORT = 1883
 
 # Topics for each device
+MQTT_TOPIC_DEVICES = "zigbee2mqtt/bridge/devices"
 MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"
 MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"
 MQTT_TOPIC_MOTION_1 = "zigbee2mqtt/minisensor_1"
 MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"
+
+auto_trigger_enabled = False  # Disable auto siren triggering by default
+
 
 EXPECTED_DEVICES = {
     "sensor": MQTT_TOPIC_SENSOR,
@@ -40,35 +44,43 @@ def on_message(client, userdata, msg):
     topic = msg.topic
     payload = json.loads(msg.payload.decode())
 
-    # Ignore updates for devices marked as "No Signal"
-    if last_received.get(topic, 0) == 0:
-        return
-
     last_received[topic] = time.time()
-    print(f"[MSG] {topic}: {payload}")
 
     if topic == MQTT_TOPIC_SENSOR and "contact" in payload:
         door_state = "Closed" if payload["contact"] else "Open"
-        trigger_siren(door_state == "Open")
+        if auto_trigger_enabled:
+            trigger_siren(door_state == "Open")
 
     elif topic == MQTT_TOPIC_MOTION_1 and "occupancy" in payload:
         motion_state_1 = "Active" if payload["occupancy"] else "Inactive"
-        trigger_siren(motion_state_1 == "Active")
+        if auto_trigger_enabled:
+            trigger_siren(motion_state_1 == "Active")
 
     elif topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
         motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
-        trigger_siren(motion_state_2 == "Active")
+        if auto_trigger_enabled:
+            trigger_siren(motion_state_2 == "Active")
 
     elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
         siren_state = "ON" if payload["alarm"] else "OFF"
+
 
 def on_connect(client, userdata, flags, rc):
     print("[MQTT] Connected.")
     for topic in EXPECTED_DEVICES.values():
         client.subscribe(topic)
+    client.subscribe(MQTT_TOPIC_DEVICES)
+
+def on_device_response(client, userdata, msg):
+    devices = json.loads(msg.payload.decode())
+    for dev in devices:
+        topic = f"zigbee2mqtt/{dev['friendly_name']}"
+        if topic in last_received:
+            last_received[topic] = time.time()
 
 client.on_connect = on_connect
 client.on_message = on_message
+client.message_callback_add(MQTT_TOPIC_DEVICES, on_device_response)
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
 def trigger_siren(state):
