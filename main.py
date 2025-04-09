@@ -12,6 +12,7 @@ MQTT_PORT = 1883
 # Topics for each device
 MQTT_TOPIC_DEVICES = "zigbee2mqtt/bridge/devices"
 MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"
+MQTT_TOPIC_TEMP_HUM = "zigbee2mqtt/sensor_amb"
 MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"
 MQTT_TOPIC_MOTION_1 = "zigbee2mqtt/minisensor_1"
 MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"
@@ -60,6 +61,11 @@ def on_message(client, userdata, msg):
 
     elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
         siren_state = "ON" if payload["alarm"] else "OFF"
+
+    elif topic == MQTT_TOPIC_TEMP_HUM:
+        temperature = payload.get("temperature", "N/A")
+        humidity = payload.get("humidity", "N/A")
+        print(f"Temperature: {temperature}, Humidity: {humidity}")
 
 def on_connect(client, userdata, flags, rc):
     print("[MQTT] Connected.")
