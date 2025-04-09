@@ -62,7 +62,7 @@ def on_message(client, userdata, msg):
     elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
         siren_state = "ON" if payload["alarm"] else "OFF"
 
-    elif topic == MQTT_TOPIC_TEMP_HUM:
+    elif topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
         temperature = payload.get("temperature", "N/A")
         humidity = payload.get("humidity", "N/A")
         print(f"Temperature: {temperature}, Humidity: {humidity}")
