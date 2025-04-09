@@ -17,13 +17,17 @@ MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"
 MQTT_TOPIC_MOTION_1 = "zigbee2mqtt/minisensor_1"
 MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"
 
+temp_array = []
+hum_array = []
+
 auto_trigger_enabled = False  # Disable auto siren triggering by default
 
 EXPECTED_DEVICES = {
     "sensor": MQTT_TOPIC_SENSOR,
     "alarma": MQTT_TOPIC_SIREN,
     "minisensor_1": MQTT_TOPIC_MOTION_1,
-    "minisensor_2": MQTT_TOPIC_MOTION_2
+    "minisensor_2": MQTT_TOPIC_MOTION_2,
+    "sensor_amb": MQTT_TOPIC_TEMP_HUM
 }
 
 # States
@@ -46,6 +50,7 @@ def on_message(client, userdata, msg):
 
     last_received[topic] = time.time()
     print(f"[MSG] {topic}: {payload}")
+    print("Test")
 
     if topic == MQTT_TOPIC_SENSOR and "contact" in payload:
         door_state = "Closed" if payload["contact"] else "Open"
@@ -65,7 +70,9 @@ def on_message(client, userdata, msg):
     elif topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
         temperature = payload.get("temperature", "N/A")
         humidity = payload.get("humidity", "N/A")
-        print(f"Temperature: {temperature}, Humidity: {humidity}")
+        #print(f"Temperature: {temperature}, Humidity: {humidity}")
+        temp_array.append(temperature)
+        hum_array.append(humidity)
 
 def on_connect(client, userdata, flags, rc):
     print("[MQTT] Connected.")
@@ -130,12 +137,18 @@ main_layout = dbc.Container([
 app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 
 # Update the callback to include the interval component
+# Add graphs to Sub-option 2 layout
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
     [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
 )
 def update_main_content(pathname, _):
-    if pathname in ['/sub1', '/']:
+    if pathname == '/sub2':
+        return html.Div(), html.Div([
+            dcc.Graph(id='temperature-graph'),
+            dcc.Graph(id='humidity-graph')
+        ])
+    elif pathname in ['/sub1', '/']:
         return html.Div([
             dbc.Row([
                 dbc.Col(html.Div(f"Door/Window: {door_state}"), width=3),
@@ -148,10 +161,28 @@ def update_main_content(pathname, _):
                 html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
             ], style={'marginTop': '10px'})
         ]), html.Div()
-    elif pathname == '/sub2':
-        return html.Div("Content for Sub-option 2"), html.Div()
     else:
         return html.Div("Unknown Page"), html.Div()
+
+# Callback to update the graphs
+@app.callback(
+    [Output('temperature-graph', 'figure'), Output('humidity-graph', 'figure')],
+    [Input('interval-component', 'n_intervals')]
+)
+def update_graphs(_):
+    # Create temperature graph
+    temp_fig = {
+        'data': [{'x': list(range(len(temp_array))), 'y': temp_array, 'type': 'line', 'name': 'Temperature'}],
+        'layout': {'title': 'Temperature Over Time'}
+    }
+
+    # Create humidity graph
+    hum_fig = {
+        'data': [{'x': list(range(len(hum_array))), 'y': hum_array, 'type': 'line', 'name': 'Humidity'}],
+        'layout': {'title': 'Humidity Over Time'}
+    }
+
+    return temp_fig, hum_fig
 
 @app.callback(
     Output('start-siren-button', 'n_clicks'),
