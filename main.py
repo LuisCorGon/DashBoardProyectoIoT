@@ -72,9 +72,9 @@ def trigger_siren(state):
     result = client.publish(f"{MQTT_TOPIC_SIREN}/set", payload)
     if result.rc == mqtt.MQTT_ERR_SUCCESS:
         siren_state = "ON" if state else "OFF"
-        print(f"[SIREN] Set to {siren_state}")
-    else:
-        print("[SIREN] Failed to send command.")
+        #print(f"[SIREN] Set to {siren_state}")
+    #else:
+        #print("[SIREN] Failed to send command.")
 
 # MQTT loop thread
 def start_mqtt():
@@ -86,9 +86,38 @@ mqtt_thread.start()
 
 # Check initial connection status of devices
 def check_initial_connection():
+    global last_received
+    response_received = {topic: False for topic in EXPECTED_DEVICES.values()}
+
+    def on_temp_message(client, userdata, msg):
+        topic = msg.topic
+        if topic in response_received:
+            response_received[topic] = True
+            last_received[topic] = time.time()
+
+    # Temporarily override the on_message callback
+    original_on_message = client.on_message
+    client.on_message = on_temp_message
+
+    # Publish requests to check device existence
     for name, topic in EXPECTED_DEVICES.items():
         client.publish("zigbee2mqtt/bridge/request/device", json.dumps({"id": name}))
-        time.sleep(1)  # Give some time for the device to respond
+
+    # Wait for responses with a timeout
+    timeout = 5  # seconds
+    start_time = time.time()
+    while time.time() - start_time < timeout:
+        if all(response_received.values()):
+            break
+        time.sleep(0.1)
+
+    # Restore the original on_message callback
+    client.on_message = original_on_message
+
+    # Mark topics with no response as "No Signal"
+    for topic, received in response_received.items():
+        if not received:
+            last_received[topic] = 0  # Mark as "No Signal"
 
 check_initial_connection()
 
