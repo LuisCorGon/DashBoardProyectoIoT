@@ -4,6 +4,7 @@ import threading
 from dash import Dash, html, dcc, Input, Output
 import dash_bootstrap_components as dbc
 import paho.mqtt.client as mqtt
+import plotly.graph_objects as go
 
 # MQTT Broker Settings
 MQTT_BROKER = "localhost"
@@ -144,23 +145,26 @@ app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 )
 def update_main_content(pathname, _):
     if pathname == '/sub2':
-        return html.Div(), html.Div([
-            dcc.Graph(id='temperature-graph'),
-            dcc.Graph(id='humidity-graph')
-        ])
+        return (
+            dcc.Graph(id='temperature-graph'),  # Temperature graph in main-content-1
+            dcc.Graph(id='humidity-graph')     # Humidity graph in main-content-2
+        )
     elif pathname in ['/sub1', '/']:
-        return html.Div([
-            dbc.Row([
-                dbc.Col(html.Div(f"Door/Window: {door_state}"), width=3),
-                dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}"), width=3),
-                dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}"), width=3),
-                dbc.Col(html.Div(f"Siren: {siren_state}"), width=3),
-            ]),
+        return (
             html.Div([
-                html.Button('Start Siren', id='start-siren-button', n_clicks=0),
-                html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
-            ], style={'marginTop': '10px'})
-        ]), html.Div()
+                dbc.Row([
+                    dbc.Col(html.Div(f"Door/Window: {door_state}"), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}"), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}"), width=3),
+                    dbc.Col(html.Div(f"Siren: {siren_state}"), width=3),
+                ]),
+                html.Div([
+                    html.Button('Start Siren', id='start-siren-button', n_clicks=0),
+                    html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
+                ], style={'marginTop': '10px'})
+            ]),
+            html.Div()
+        )
     else:
         return html.Div("Unknown Page"), html.Div()
 
@@ -170,17 +174,25 @@ def update_main_content(pathname, _):
     [Input('interval-component', 'n_intervals')]
 )
 def update_graphs(_):
-    # Create temperature graph
-    temp_fig = {
-        'data': [{'x': list(range(len(temp_array))), 'y': temp_array, 'type': 'line', 'name': 'Temperature'}],
-        'layout': {'title': 'Temperature Over Time'}
-    }
+    # Create temperature graph with smoother updates
+    temp_fig = go.Figure()
+    temp_fig.add_trace(go.Scatter(x=list(range(len(temp_array))), y=temp_array, mode='lines', name='Temperature'))
+    temp_fig.update_layout(
+        title='Temperature Over Time',
+        xaxis_title='Time (Intervals)',
+        yaxis_title='Temperature (°C)',
+        transition_duration=500  # Smooth transition
+    )
 
-    # Create humidity graph
-    hum_fig = {
-        'data': [{'x': list(range(len(hum_array))), 'y': hum_array, 'type': 'line', 'name': 'Humidity'}],
-        'layout': {'title': 'Humidity Over Time'}
-    }
+    # Create humidity graph with smoother updates
+    hum_fig = go.Figure()
+    hum_fig.add_trace(go.Scatter(x=list(range(len(hum_array))), y=hum_array, mode='lines', name='Humidity'))
+    hum_fig.update_layout(
+        title='Humidity Over Time',
+        xaxis_title='Time (Intervals)',
+        yaxis_title='Humidity (%)',
+        transition_duration=500  # Smooth transition
+    )
 
     return temp_fig, hum_fig
 
