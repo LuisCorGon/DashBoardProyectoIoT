@@ -39,6 +39,11 @@ def on_message(client, userdata, msg):
     global door_state, siren_state, motion_state_1, motion_state_2, last_received
     topic = msg.topic
     payload = json.loads(msg.payload.decode())
+
+    # Ignore updates for devices marked as "No Signal"
+    if last_received.get(topic, 0) == 0:
+        return
+
     last_received[topic] = time.time()
     print(f"[MSG] {topic}: {payload}")
 
@@ -86,7 +91,7 @@ mqtt_thread.start()
 
 # Check initial connection status of devices
 def check_initial_connection():
-    global last_received
+    global last_received, door_state, siren_state, motion_state_1, motion_state_2
     response_received = {topic: False for topic in EXPECTED_DEVICES.values()}
 
     def on_temp_message(client, userdata, msg):
@@ -118,6 +123,14 @@ def check_initial_connection():
     for topic, received in response_received.items():
         if not received:
             last_received[topic] = 0  # Mark as "No Signal"
+            if topic == MQTT_TOPIC_SENSOR:
+                door_state = "No Signal"
+            elif topic == MQTT_TOPIC_SIREN:
+                siren_state = "No Signal"
+            elif topic == MQTT_TOPIC_MOTION_1:
+                motion_state_1 = "No Signal"
+            elif topic == MQTT_TOPIC_MOTION_2:
+                motion_state_2 = "No Signal"
 
 check_initial_connection()
 
