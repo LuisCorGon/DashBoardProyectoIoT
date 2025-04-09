@@ -44,26 +44,27 @@ def on_message(client, userdata, msg):
     topic = msg.topic
     payload = json.loads(msg.payload.decode())
 
+    # Ignore updates for devices marked as "No Signal"
+    if last_received.get(topic, 0) == 0:
+        return
+
     last_received[topic] = time.time()
+    print(f"[MSG] {topic}: {payload}")
 
     if topic == MQTT_TOPIC_SENSOR and "contact" in payload:
         door_state = "Closed" if payload["contact"] else "Open"
-        if auto_trigger_enabled:
-            trigger_siren(door_state == "Open")
+        trigger_siren(door_state == "Open")
 
     elif topic == MQTT_TOPIC_MOTION_1 and "occupancy" in payload:
         motion_state_1 = "Active" if payload["occupancy"] else "Inactive"
-        if auto_trigger_enabled:
-            trigger_siren(motion_state_1 == "Active")
+        trigger_siren(motion_state_1 == "Active")
 
     elif topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
         motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
-        if auto_trigger_enabled:
-            trigger_siren(motion_state_2 == "Active")
+        trigger_siren(motion_state_2 == "Active")
 
     elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
         siren_state = "ON" if payload["alarm"] else "OFF"
-
 
 def on_connect(client, userdata, flags, rc):
     print("[MQTT] Connected.")
