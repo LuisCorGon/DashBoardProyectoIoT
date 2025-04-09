@@ -183,6 +183,8 @@ def update_main_content(pathname, _):
     [Input('start-siren-button', 'n_clicks')]
 )
 def start_siren(n_clicks):
+    if siren_state == "No Signal":
+        return 0  # Do nothing if the siren has no signal
     if n_clicks > 0:
         trigger_siren(True)
     return 0
@@ -192,6 +194,8 @@ def start_siren(n_clicks):
     [Input('stop-siren-button', 'n_clicks')]
 )
 def stop_siren(n_clicks):
+    if siren_state == "No Signal":
+        return 0  # Do nothing if the siren has no signal
     if n_clicks > 0:
         trigger_siren(False)
     return 0
