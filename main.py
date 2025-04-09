@@ -18,7 +18,6 @@ MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"
 
 auto_trigger_enabled = False  # Disable auto siren triggering by default
 
-
 EXPECTED_DEVICES = {
     "sensor": MQTT_TOPIC_SENSOR,
     "alarma": MQTT_TOPIC_SIREN,
@@ -43,10 +42,6 @@ def on_message(client, userdata, msg):
     global door_state, siren_state, motion_state_1, motion_state_2, last_received
     topic = msg.topic
     payload = json.loads(msg.payload.decode())
-
-    # Ignore updates for devices marked as "No Signal"
-    if last_received.get(topic, 0) == 0:
-        return
 
     last_received[topic] = time.time()
     print(f"[MSG] {topic}: {payload}")
@@ -90,9 +85,6 @@ def trigger_siren(state):
     result = client.publish(f"{MQTT_TOPIC_SIREN}/set", payload)
     if result.rc == mqtt.MQTT_ERR_SUCCESS:
         siren_state = "ON" if state else "OFF"
-        #print(f"[SIREN] Set to {siren_state}")
-    #else:
-        #print("[SIREN] Failed to send command.")
 
 # MQTT loop thread
 def start_mqtt():
@@ -104,46 +96,10 @@ mqtt_thread.start()
 
 # Check initial connection status of devices
 def check_initial_connection():
-    global last_received, door_state, siren_state, motion_state_1, motion_state_2
-    response_received = {topic: False for topic in EXPECTED_DEVICES.values()}
-
-    def on_temp_message(client, userdata, msg):
-        topic = msg.topic
-        if topic in response_received:
-            response_received[topic] = True
-            last_received[topic] = time.time()
-
-    # Temporarily override the on_message callback
-    original_on_message = client.on_message
-    client.on_message = on_temp_message
-
-    # Publish requests to check device existence
-    for name, topic in EXPECTED_DEVICES.items():
-        client.publish("zigbee2mqtt/bridge/request/device", json.dumps({"id": name}))
-
-    # Wait for responses with a timeout
-    timeout = 5  # seconds
-    start_time = time.time()
-    while time.time() - start_time < timeout:
-        if all(response_received.values()):
-            break
-        time.sleep(0.1)
-
-    # Restore the original on_message callback
-    client.on_message = original_on_message
-
-    # Mark topics with no response as "No Signal"
-    for topic, received in response_received.items():
-        if not received:
-            last_received[topic] = 0  # Mark as "No Signal"
-            if topic == MQTT_TOPIC_SENSOR:
-                door_state = "No Signal"
-            elif topic == MQTT_TOPIC_SIREN:
-                siren_state = "No Signal"
-            elif topic == MQTT_TOPIC_MOTION_1:
-                motion_state_1 = "No Signal"
-            elif topic == MQTT_TOPIC_MOTION_2:
-                motion_state_2 = "No Signal"
+    global last_received
+    # Initialize last_received timestamps for all devices
+    for topic in EXPECTED_DEVICES.values():
+        last_received[topic] = time.time()
 
 check_initial_connection()
 
@@ -196,8 +152,6 @@ def update_main_content(pathname, _):
     [Input('start-siren-button', 'n_clicks')]
 )
 def start_siren(n_clicks):
-    if siren_state == "No Signal":
-        return 0  # Do nothing if the siren has no signal
     if n_clicks > 0:
         trigger_siren(True)
     return 0
@@ -207,8 +161,6 @@ def start_siren(n_clicks):
     [Input('stop-siren-button', 'n_clicks')]
 )
 def stop_siren(n_clicks):
-    if siren_state == "No Signal":
-        return 0  # Do nothing if the siren has no signal
     if n_clicks > 0:
         trigger_siren(False)
     return 0
