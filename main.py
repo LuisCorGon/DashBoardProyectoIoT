@@ -178,9 +178,9 @@ def update_graphs(_):
     temp_fig = go.Figure()
     temp_fig.add_trace(go.Scatter(x=list(range(len(temp_array))), y=temp_array, mode='lines', name='Temperature'))
     temp_fig.update_layout(
-        title='Temperature Over Time',
-        xaxis_title='Time (Intervals)',
-        yaxis_title='Temperature (°C)',
+        title='Tempreratura sobre tiempo',
+        xaxis_title='Teimpo',
+        yaxis_title='Temperatura (C)',
         transition_duration=500  # Smooth transition
     )
 
@@ -188,9 +188,9 @@ def update_graphs(_):
     hum_fig = go.Figure()
     hum_fig.add_trace(go.Scatter(x=list(range(len(hum_array))), y=hum_array, mode='lines', name='Humidity'))
     hum_fig.update_layout(
-        title='Humidity Over Time',
-        xaxis_title='Time (Intervals)',
-        yaxis_title='Humidity (%)',
+        title='Humedad sobre tiempo',
+        xaxis_title='Tiempo',
+        yaxis_title='Humedad (%)',
         transition_duration=500  # Smooth transition
     )
 
