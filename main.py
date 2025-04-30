@@ -4,72 +4,35 @@ import threading
 from dash import Dash, html, dcc, Input, Output
 import dash_bootstrap_components as dbc
 import paho.mqtt.client as mqtt
-import tkinter as tk
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-from matplotlib.figure import Figure
+import plotly.graph_objects as go
 
 # MQTT Broker Settings
 MQTT_BROKER = "localhost"
 MQTT_PORT = 1883
 
 # Topics for each device
-MQTT_TOPIC_DEVICES = "zigbee2mqtt/bridge/devices"
-MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"
 MQTT_TOPIC_TEMP_HUM = "zigbee2mqtt/sensor_amb"
-MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"
-MQTT_TOPIC_MOTION_1 = "zigbee2mqtt/minisensor_1"
-MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"
 
+# Data arrays for temperature and humidity
 temp_array = []
 hum_array = []
 
-auto_trigger_enabled = False  # Disable auto siren triggering by default
-
-EXPECTED_DEVICES = {
-    "sensor": MQTT_TOPIC_SENSOR,
-    "alarma": MQTT_TOPIC_SIREN,
-    "minisensor_1": MQTT_TOPIC_MOTION_1,
-    "minisensor_2": MQTT_TOPIC_MOTION_2,
-    "sensor_amb": MQTT_TOPIC_TEMP_HUM
-}
-
-# States
+# States for Sub-option 1
 door_state = "Closed"
 siren_state = "OFF"
 motion_state_1 = "Inactive"
 motion_state_2 = "Inactive"
-
-# Track last time we heard from each device
-last_received = {topic: time.time() for topic in EXPECTED_DEVICES.values()}
 
 # MQTT client
 client = mqtt.Client()
 
 # MQTT callbacks
 def on_message(client, userdata, msg):
-    global door_state, siren_state, motion_state_1, motion_state_2, last_received
+    global door_state, siren_state, motion_state_1, motion_state_2, temp_array, hum_array
     topic = msg.topic
     payload = json.loads(msg.payload.decode())
 
-    last_received[topic] = time.time()
-    print(f"[MSG] {topic}: {payload}")
-
-    if topic == MQTT_TOPIC_SENSOR and "contact" in payload:
-        door_state = "Closed" if payload["contact"] else "Open"
-        trigger_siren(door_state == "Open")
-
-    elif topic == MQTT_TOPIC_MOTION_1 and "occupancy" in payload:
-        motion_state_1 = "Active" if payload["occupancy"] else "Inactive"
-        trigger_siren(motion_state_1 == "Active")
-
-    elif topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
-        motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
-        trigger_siren(motion_state_2 == "Active")
-
-    elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
-        siren_state = "ON" if payload["alarm"] else "OFF"
-
-    elif topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
+    if topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
         temperature = payload.get("temperature", "N/A")
         humidity = payload.get("humidity", "N/A")
         temp_array.append(temperature)
@@ -77,30 +40,13 @@ def on_message(client, userdata, msg):
 
 def on_connect(client, userdata, flags, rc):
     print("[MQTT] Connected.")
-    for topic in EXPECTED_DEVICES.values():
-        client.subscribe(topic)
-    client.subscribe(MQTT_TOPIC_DEVICES)
-
-def on_device_response(client, userdata, msg):
-    devices = json.loads(msg.payload.decode())
-    for dev in devices:
-        topic = f"zigbee2mqtt/{dev['friendly_name']}"
-        if topic in last_received:
-            last_received[topic] = time.time()
+    client.subscribe(MQTT_TOPIC_TEMP_HUM)
 
 client.on_connect = on_connect
 client.on_message = on_message
-client.message_callback_add(MQTT_TOPIC_DEVICES, on_device_response)
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
-def trigger_siren(state):
-    global siren_state
-    payload = json.dumps({"alarm": state}).lower()
-    result = client.publish(f"{MQTT_TOPIC_SIREN}/set", payload)
-    if result.rc == mqtt.MQTT_ERR_SUCCESS:
-        siren_state = "ON" if state else "OFF"
-
-# MQTT loop thread
+# Start MQTT loop in a separate thread
 def start_mqtt():
     print("[MQTT] Loop started.")
     client.loop_forever()
@@ -108,73 +54,122 @@ def start_mqtt():
 mqtt_thread = threading.Thread(target=start_mqtt)
 mqtt_thread.start()
 
-# Check initial connection status of devices
-def check_initial_connection():
-    global last_received
-    for topic in EXPECTED_DEVICES.values():
-        last_received[topic] = time.time()
+# Dash App
+app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
-check_initial_connection()
+# Layout for the Dash app
+main_layout = dbc.Container([
+    dbc.Row([
+        dbc.Col(dbc.Nav([
+            dbc.NavItem(dcc.Link("Sub-option 1", href="/sub1", className="nav-link")),
+            dbc.NavItem(dcc.Link("Sub-option 2", href="/sub2", className="nav-link")),
+        ], vertical=True, pills=True), width=2, style={'backgroundColor': '#ddd', 'height': '100vh'}),
+        dbc.Col([
+            html.Div(id='main-content-1', style={'backgroundColor': '#ddd', 'height': '50vh', 'marginBottom': '10px'}),
+            html.Div(id='main-content-2', style={'backgroundColor': '#ddd', 'height': '50vh'}),
+        ], width=10),
+    ]),
+    dcc.Interval(id='interval-component', interval=1000, n_intervals=0)  # Trigger every second
+], fluid=True, style={'height': '100vh'})
 
-# Tkinter Application for Real-Time Graphs
-root = tk.Tk()
-root.title("Real-Time Graphs")
+app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 
-# Create frames for temperature and humidity graphs
-temp_frame = tk.Frame(root)
-temp_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+# Callback to update the main content
+@app.callback(
+    [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
+    [Input('url', 'pathname')]
+)
+def update_main_content(pathname):
+    if pathname == '/sub2':
+        return (
+            dcc.Graph(
+                id='temperature-graph',
+                config={'displayModeBar': False},
+                style={'height': '100%'},
+                animate=True,
+                figure={
+                    "data": [
+                        {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Temperature"}
+                    ],
+                    "layout": {
+                        "title": "Temperature Over Time",
+                        "xaxis": {"title": "Time"},
+                        "yaxis": {"title": "Temperature (°C)"},
+                    }
+                }
+            ),
+            dcc.Graph(
+                id='humidity-graph',
+                config={'displayModeBar': False},
+                style={'height': '100%'},
+                animate=True,
+                figure={
+                    "data": [
+                        {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Humidity"}
+                    ],
+                    "layout": {
+                        "title": "Humidity Over Time",
+                        "xaxis": {"title": "Time"},
+                        "yaxis": {"title": "Humidity (%)"},
+                    }
+                }
+            )
+        )
+    elif pathname in ['/sub1', '/']:
+        return (
+            html.Div([
+                dbc.Row([
+                    dbc.Col(html.Div(f"Door/Window: {door_state}"), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}"), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}"), width=3),
+                    dbc.Col(html.Div(f"Siren: {siren_state}"), width=3),
+                ]),
+                html.Div([
+                    html.Button('Start Siren', id='start-siren-button', n_clicks=0),
+                    html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
+                ], style={'marginTop': '10px'})
+            ]),
+            html.Div()
+        )
+    else:
+        return html.Div("Unknown Page"), html.Div()
 
-hum_frame = tk.Frame(root)
-hum_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True)
+# Callback to update the graphs with real-time data
+@app.callback(
+    [Output('temperature-graph', 'extendData'), Output('humidity-graph', 'extendData')],
+    [Input('interval-component', 'n_intervals')]
+)
+def update_graphs(_):
+    if len(temp_array) > 0 and len(hum_array) > 0:
+        return (
+            {
+                "x": [[len(temp_array) - 1]],  # Append the new x value
+                "y": [[temp_array[-1]]]       # Append the new y value
+            },
+            {
+                "x": [[len(hum_array) - 1]],  # Append the new x value
+                "y": [[hum_array[-1]]]       # Append the new y value
+            }
+        )
+    return None, None  # Return None if no new data
 
-# Initialize temperature and humidity plots
-temp_fig = Figure(figsize=(5, 4), dpi=100)
-temp_ax = temp_fig.add_subplot(111)
-temp_ax.set_title("Temperature Over Time")
-temp_ax.set_xlabel("Time")
-temp_ax.set_ylabel("Temperature (°C)")
+@app.callback(
+    Output('start-siren-button', 'n_clicks'),
+    [Input('start-siren-button', 'n_clicks')]
+)
+def start_siren(n_clicks):
+    if n_clicks > 0:
+        print("Siren started")
+    return 0
 
-hum_fig = Figure(figsize=(5, 4), dpi=100)
-hum_ax = hum_fig.add_subplot(111)
-hum_ax.set_title("Humidity Over Time")
-hum_ax.set_xlabel("Time")
-hum_ax.set_ylabel("Humidity (%)")
+@app.callback(
+    Output('stop-siren-button', 'n_clicks'),
+    [Input('stop-siren-button', 'n_clicks')]
+)
+def stop_siren(n_clicks):
+    if n_clicks > 0:
+        print("Siren stopped")
+    return 0
 
-# Embed temperature plot in Tkinter
-temp_canvas = FigureCanvasTkAgg(temp_fig, master=temp_frame)
-temp_canvas.get_tk_widget().pack(side=tk.TOP, fill=tk.BOTH, expand=True)
-
-# Embed humidity plot in Tkinter
-hum_canvas = FigureCanvasTkAgg(hum_fig, master=hum_frame)
-hum_canvas.get_tk_widget().pack(side=tk.TOP, fill=tk.BOTH, expand=True)
-
-# Function to update the graphs
-def update_graphs():
-    global temp_array, hum_array
-
-    # Update temperature plot
-    temp_ax.clear()
-    temp_ax.plot(range(len(temp_array)), temp_array, label="Temperature")
-    temp_ax.set_title("Temperature Over Time")
-    temp_ax.set_xlabel("Time")
-    temp_ax.set_ylabel("Temperature (°C)")
-    temp_ax.legend()
-    temp_canvas.draw()
-
-    # Update humidity plot
-    hum_ax.clear()
-    hum_ax.plot(range(len(hum_array)), hum_array, label="Humidity")
-    hum_ax.set_title("Humidity Over Time")
-    hum_ax.set_xlabel("Time")
-    hum_ax.set_ylabel("Humidity (%)")
-    hum_ax.legend()
-    hum_canvas.draw()
-
-    # Schedule the next update
-    root.after(1000, update_graphs)  # Update every 1 second
-
-# Start updating the graphs
-update_graphs()
-
-# Run the Tkinter main loop
-root.mainloop()
+if __name__ == '__main__':
+    app.run(debug=True)
