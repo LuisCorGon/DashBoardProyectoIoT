@@ -1,99 +1,175 @@
+import time
+import json
+import threading
 from dash import Dash, html, dcc, Input, Output
 import dash_bootstrap_components as dbc
 import paho.mqtt.client as mqtt
-import json
-import threading
+import plotly.graph_objects as go
 
 # MQTT Broker Settings
-MQTT_BROKER = "localhost"  # Change if Mosquitto runs on another machine
+MQTT_BROKER = "localhost"
 MQTT_PORT = 1883
-MQTT_TOPIC = "zigbee2mqtt/sensor"  # Replace with your sensor topic
 
-# Global variable to store the door state
+# Topics for each device
+MQTT_TOPIC_TEMP_HUM = "zigbee2mqtt/sensor_amb"
+
+# Data arrays for temperature and humidity
+temp_array = []
+hum_array = []
+
+# States for Sub-option 1
 door_state = "Closed"
+siren_state = "OFF"
+motion_state_1 = "Inactive"
+motion_state_2 = "Inactive"
 
-# Callback when a message is received
+# MQTT client
+client = mqtt.Client()
+
+# MQTT callbacks
 def on_message(client, userdata, msg):
-    global door_state
+    global door_state, siren_state, motion_state_1, motion_state_2, temp_array, hum_array
+    topic = msg.topic
     payload = json.loads(msg.payload.decode())
 
-    # Extract the 'contact' state (True = Closed, False = Open)
-    if "contact" in payload:
-        door_state = "Closed" if payload["contact"] else "Open"
-        print(f"Door/Window State: {door_state}")
+    if topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
+        temperature = payload.get("temperature", "N/A")
+        humidity = payload.get("humidity", "N/A")
+        temp_array.append(temperature)
+        hum_array.append(humidity)
 
-# Connect to MQTT
-client = mqtt.Client()
+def on_connect(client, userdata, flags, rc):
+    print("[MQTT] Connected.")
+    client.subscribe(MQTT_TOPIC_TEMP_HUM)
+
+client.on_connect = on_connect
 client.on_message = on_message
 client.connect(MQTT_BROKER, MQTT_PORT, 60)
 
-# Subscribe to the topic
-client.subscribe(MQTT_TOPIC)
-
-# Start MQTT client in a separate thread
+# Start MQTT loop in a separate thread
 def start_mqtt():
-    print("Listening for sensor updates...")
+    print("[MQTT] Loop started.")
     client.loop_forever()
 
 mqtt_thread = threading.Thread(target=start_mqtt)
 mqtt_thread.start()
 
+# Dash App
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
-# Layout for the main screen with sidebar
-main_layout = dbc.Container(
-    [
-        dbc.Row(
-            [
-                dbc.Col(
-                    dbc.Nav(
-                        [
-                            dbc.NavItem(dcc.Link("Sub-option 1", href="/sub1", className="nav-link")),
-                            dbc.NavItem(dcc.Link("Sub-option 2", href="/sub2", className="nav-link")),
-                        ],
-                        vertical=True,
-                        pills=True,
-                    ),
-                    width=2,
-                    style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '100vh'}
-                ),
-                dbc.Col(
-                    [
-                        html.Div(id='main-content-1',
-                                 style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh',
-                                        'marginBottom': '10px'}),
-                        html.Div(id='main-content-2',
-                                 style={'backgroundColor': 'rgba(211, 211, 211, 0.5)', 'height': '50vh'}),
-                    ],
-                    width=10
-                ),
-            ],
-        ),
-        dcc.Interval(id='interval-component', interval=1*1000, n_intervals=0)  # Update every second
-    ],
-    fluid=True,
-    style={'height': '100vh'}
-)
+# Layout for the Dash app
+main_layout = dbc.Container([
+    dbc.Row([
+        dbc.Col(dbc.Nav([
+            dbc.NavItem(dcc.Link("Sub-option 1", href="/sub1", className="nav-link")),
+            dbc.NavItem(dcc.Link("Sub-option 2", href="/sub2", className="nav-link")),
+        ], vertical=True, pills=True), width=2, style={'backgroundColor': '#ddd', 'height': '100vh'}),
+        dbc.Col([
+            html.Div(id='main-content-1', style={'backgroundColor': '#ddd', 'height': '50vh', 'marginBottom': '10px'}),
+            html.Div(id='main-content-2', style={'backgroundColor': '#ddd', 'height': '50vh'}),
+        ], width=10),
+    ]),
+    dcc.Interval(id='interval-component', interval=1000, n_intervals=0)  # Trigger every second
+], fluid=True, style={'height': '100vh'})
 
-# Define the app layout
 app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
 
-# Callback to update the main content based on the URL and interval
+# Callback to update the main content
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
-    [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
+    [Input('url', 'pathname')]
 )
-def update_main_content(pathname, n_intervals):
-    door_icon = "closed_door.png" if door_state == "Closed" else "open_door.png"
-    if pathname == '/sub1' or pathname == '/':
-        return html.Div([
-            html.Img(src=door_icon, style={'width': '100px', 'height': '100px'}),
-            html.Div(f"Door/Window State: {door_state}")
-        ]), html.Div()
-    elif pathname == '/sub2':
-        return html.Div("Content for Sub-option 2"), html.Div()
+def update_main_content(pathname):
+    if pathname == '/sub2':
+        return (
+            dcc.Graph(
+                id='temperature-graph',
+                config={'displayModeBar': False},
+                style={'height': '100%'},
+                animate=True,
+                figure={
+                    "data": [
+                        {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Temperature"}
+                    ],
+                    "layout": {
+                        "title": "Temperature Over Time",
+                        "xaxis": {"title": "Time"},
+                        "yaxis": {"title": "Temperature (°C)"},
+                    }
+                }
+            ),
+            dcc.Graph(
+                id='humidity-graph',
+                config={'displayModeBar': False},
+                style={'height': '100%'},
+                animate=True,
+                figure={
+                    "data": [
+                        {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Humidity"}
+                    ],
+                    "layout": {
+                        "title": "Humidity Over Time",
+                        "xaxis": {"title": "Time"},
+                        "yaxis": {"title": "Humidity (%)"},
+                    }
+                }
+            )
+        )
+    elif pathname in ['/sub1', '/']:
+        return (
+            html.Div([
+                dbc.Row([
+                    dbc.Col(html.Div(f"Door/Window: {door_state}"), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}"), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}"), width=3),
+                    dbc.Col(html.Div(f"Siren: {siren_state}"), width=3),
+                ]),
+                html.Div([
+                    html.Button('Start Siren', id='start-siren-button', n_clicks=0),
+                    html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
+                ], style={'marginTop': '10px'})
+            ]),
+            html.Div()
+        )
     else:
-        return html.Div("Content for Sub-option 1"), html.Div()
+        return html.Div("Unknown Page"), html.Div()
+
+# Callback to update the graphs with real-time data
+@app.callback(
+    [Output('temperature-graph', 'extendData'), Output('humidity-graph', 'extendData')],
+    [Input('interval-component', 'n_intervals')]
+)
+def update_graphs(_):
+    if len(temp_array) > 0 and len(hum_array) > 0:
+        return (
+            {
+                "x": [[len(temp_array) - 1]],  # Append the new x value
+                "y": [[temp_array[-1]]]       # Append the new y value
+            },
+            {
+                "x": [[len(hum_array) - 1]],  # Append the new x value
+                "y": [[hum_array[-1]]]       # Append the new y value
+            }
+        )
+    return None, None  # Return None if no new data
+
+@app.callback(
+    Output('start-siren-button', 'n_clicks'),
+    [Input('start-siren-button', 'n_clicks')]
+)
+def start_siren(n_clicks):
+    if n_clicks > 0:
+        print("Siren started")
+    return 0
+
+@app.callback(
+    Output('stop-siren-button', 'n_clicks'),
+    [Input('stop-siren-button', 'n_clicks')]
+)
+def stop_siren(n_clicks):
+    if n_clicks > 0:
+        print("Siren stopped")
+    return 0
 
 if __name__ == '__main__':
     app.run(debug=True)
