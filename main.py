@@ -63,6 +63,7 @@ def create_main_layout(theme='light'):
     bg_color = '#1e1e1e' if is_dark else '#f8f9fa'
     text_color = '#ffffff' if is_dark else '#000000'
     card_color = '#2c2c2c' if is_dark else '#ddd'
+    card_left_color = '#5d5d5d' if is_dark else '#ffffff'
 
     fontFamily_tittles = "Trebuchet MS, sans-serif"
 
@@ -88,10 +89,16 @@ def create_main_layout(theme='light'):
             ),
         ]),
         dbc.Row([
-            dbc.Col(dbc.Nav([
-                dbc.NavItem(dcc.Link("Control Mov/Alarm ", href="/sub1", className="nav-link", style={"color": text_color, "fontFamily" : fontFamily_tittles})),
-                dbc.NavItem(dcc.Link("Control Temp/Hum", href="/sub2", className="nav-link", style={"color": text_color, "fontFamily": fontFamily_tittles})),
-            ], vertical=True, pills=True), width=2, style={'backgroundColor': card_color, 'height': '81vh', 'borderRadius': "15px"}),
+            dbc.Col(
+                dbc.Nav([
+                    dbc.CardBody(
+                        dbc.NavItem(dcc.Link("🚨  Control Mov/Alarm ", href="/sub1", className="nav-link", style={"color": text_color, "fontFamily" : fontFamily_tittles, "textAlign" : "center"})),
+                    style={'backgroundColor': card_left_color, 'borderRadius': '15px', 'boxShadow': '0px 4px 10px rgba(0,0,0,0.2)', 'marginTop' : '15px'}),
+                    dbc.CardBody(
+                        dbc.NavItem(dcc.Link("🌡️   Control Temp/Hum", href="/sub2", className="nav-link", style={"color": text_color, "fontFamily": fontFamily_tittles, "textAlign" : "center"})),
+                    style={'backgroundColor': card_left_color, 'borderRadius': '15px', 'boxShadow': '0px 4px 10px rgba(0,0,0,0.2)' , 'marginTop' : '15px'}),
+                ], vertical=True, pills=True),
+                width=2, style={'backgroundColor': card_color, 'height': '81vh', 'borderRadius': "15px"}),
             dbc.Col([
                 html.Div(id='main-content-1', style={'backgroundColor': card_color, 'height': '40vh', 'marginBottom': '10px', 'borderRadius': '15px'}),
                 html.Div(id='main-content-2', style={'backgroundColor': card_color, 'height': '40vh', 'marginBottom': '10px', 'borderRadius': '15px'})
@@ -143,6 +150,7 @@ def update_layout(theme):
 def update_main_content(pathname, theme):
 
     text_color = '#ffffff' if theme == 'dark' else '#000000'
+    bg_graph_color = '#2c2c2c' if theme == 'dark' else '#ddd'
 
     if pathname == '/sub2':
         return (
@@ -156,9 +164,11 @@ def update_main_content(pathname, theme):
                         {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Temperature"}
                     ],
                     "layout": {
-                        "title": "Temperature Over Time",
-                        "xaxis": {"title": "Time"},
-                        "yaxis": {"title": "Temperature (°C)"},
+                        "title": {"text": "Temperature Over Time", "font": {"color": text_color}},
+                        "xaxis": {"title": "Time", "color": text_color},
+                        "yaxis": {"title": "Temperature (°C)", "color": text_color},
+                        "plot_bgcolor": bg_graph_color,
+                        "paper_bgcolor": bg_graph_color,
                     }
                 }
             ),
@@ -172,9 +182,11 @@ def update_main_content(pathname, theme):
                         {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Humidity"}
                     ],
                     "layout": {
-                        "title": "Humidity Over Time",
-                        "xaxis": {"title": "Time"},
-                        "yaxis": {"title": "Humidity (%)"},
+                        "title": {"text" : "Humidity Over Time", "font" :{"color" : text_color}},
+                        "xaxis": {"title": "Time", "color": text_color},
+                        "yaxis": {"title": "Humidity (%)", "color" : text_color},
+                        "plot_bgcolor": bg_graph_color,
+                        "paper_bgcolor": bg_graph_color,
                     }
                 }
             ),
