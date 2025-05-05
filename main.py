@@ -1,64 +1,243 @@
-import dash
-from dash import dcc, html
-from dash.dependencies import Input, Output
+import time
+import json
+import threading
+from dash import Dash, html, dcc, Input, Output
 import dash_bootstrap_components as dbc
+import paho.mqtt.client as mqtt
+import plotly.graph_objects as go
 
-# Inicializar la app con un tema de Bootstrap
-app = dash.Dash(__name__, external_stylesheets=[dbc.themes.DARKLY])
+# MQTT Broker Settings
+MQTT_BROKER = "localhost"
+MQTT_PORT = 1883
 
-# Barra lateral con opciones
-sidebar = dbc.Container([
-    html.H3("Dashboard", className="text-white mt-4 text-start h5"),
-    html.Hr(),
-    dbc.Nav(
-        [
-            dbc.NavLink("Opción 1", href="/opcion1", active="exact"),
-            dbc.NavLink("Opción 2", href="/opcion2", active="exact"),
-        ],
-        vertical=True,
-        pills=True,
-        className="mt-3"
-    ),
-], style={"position": "fixed", "top": 0, "left": 0, "height": "100vh", "width": "200px", "background": "#222", "padding": "20px"})
+# Topics for each device
+MQTT_TOPIC_TEMP_HUM = "zigbee2mqtt/sensor_amb"
 
-# Contenido dinámico
-content = dbc.Container(id="page-content", className="mt-4", style={"margin-left": "220px", "padding": "20px"})
+# Data arrays for temperature and humidity
+temp_array = []
+hum_array = []
 
-# Layout de la app
+# States for Sub-option 1
+door_state = "Closed"
+siren_state = "OFF"
+motion_state_1 = "Inactive"
+motion_state_2 = "Inactive"
+
+# MQTT client
+client = mqtt.Client()
+
+# MQTT callbacks
+def on_message(client, userdata, msg):
+    global door_state, siren_state, motion_state_1, motion_state_2, temp_array, hum_array
+    topic = msg.topic
+    payload = json.loads(msg.payload.decode())
+
+    if topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
+        temperature = payload.get("temperature", "N/A")
+        humidity = payload.get("humidity", "N/A")
+        temp_array.append(temperature)
+        hum_array.append(humidity)
+
+def on_connect(client, userdata, flags, rc):
+    print("[MQTT] Connected.")
+    client.subscribe(MQTT_TOPIC_TEMP_HUM)
+
+client.on_connect = on_connect
+client.on_message = on_message
+client.connect(MQTT_BROKER, MQTT_PORT, 60)
+
+# Start MQTT loop in a separate thread
+def start_mqtt():
+    print("[MQTT] Loop started.")
+    client.loop_forever()
+
+mqtt_thread = threading.Thread(target=start_mqtt)
+mqtt_thread.start()
+
+# Dash App
+app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
+
+# Layout for the Dash app
+def create_main_layout(theme='light'):
+    is_dark = theme == 'dark'
+    bg_color = '#1e1e1e' if is_dark else '#f8f9fa'
+    text_color = '#ffffff' if is_dark else '#000000'
+    card_color = '#2c2c2c' if is_dark else '#ddd'
+
+    fontFamily_tittles = "Trebuchet MS, sans-serif"
+
+    return dbc.Container([
+        dbc.Row([
+            dbc.Col(html.H2("Dashboard de Monitoreo 📊", className="my-3", style={"color": text_color, "fontFamily" : fontFamily_tittles}), width=10),
+            dbc.Col(
+                html.Div([
+                    dbc.Checklist(
+                        options=[{"label": "", "value": "dark"}],
+                        value=['dark'] if is_dark else [],
+                        id="theme-switch",
+                        switch=True,
+                        style={"display": "inline-block",
+                                "marginRight": "10px",
+                                "marginTop": "6px", 
+                                "verticalAlign": "middle"
+                            }
+                    ),
+                    html.Span("🌙" if is_dark else "🌞", id="theme-icon", style={"fontSize": "1.5rem", "verticalAlign": "middle", "color": text_color})
+                ], style={"textAlign": "right", "paddingTop": "0.5rem"}),
+                width=2
+            ),
+        ]),
+        dbc.Row([
+            dbc.Col(dbc.Nav([
+                dbc.NavItem(dcc.Link("Control Mov/Alarm ", href="/sub1", className="nav-link", style={"color": text_color, "fontFamily" : fontFamily_tittles})),
+                dbc.NavItem(dcc.Link("Control Temp/Hum", href="/sub2", className="nav-link", style={"color": text_color, "fontFamily": fontFamily_tittles})),
+            ], vertical=True, pills=True), width=2, style={'backgroundColor': card_color, 'height': '81vh', 'borderRadius': "15px"}),
+            dbc.Col([
+                html.Div(id='main-content-1', style={'backgroundColor': card_color, 'height': '40vh', 'marginBottom': '10px', 'borderRadius': '15px'}),
+                html.Div(id='main-content-2', style={'backgroundColor': card_color, 'height': '40vh', 'marginBottom': '10px', 'borderRadius': '15px'})
+            ], width=10)
+        ]),
+        dcc.Interval(id='interval-component', interval=1000, n_intervals=0)
+    ], fluid=True, style={'height': '100vh', 'backgroundColor': bg_color})
+
+
 app.layout = html.Div([
-    dcc.Location(id="url"),
-    sidebar,
-    html.Div(
-        html.H1("Lead Acquisition", className="text-white"),
-        style={"background": "#333", "padding": "15px", "color": "white", "margin-left": "200px"}
-    ),
-    content
-], style={"overflow-x": "hidden"}) 
+    dcc.Location(id='url', refresh=False),
+    dcc.Store(id='theme-store', storage_type='session'),
+    html.Div(id='page-content') 
+])
 
-# Callback para cambiar contenido
+# Call back to update theme icon
 @app.callback(
-    Output("page-content", "children"),
-    Input("url", "pathname")
+    Output("theme-icon", "children"),
+    [Input("theme-switch", "value")]
 )
-def display_page(pathname):
-    if pathname == "/opcion1":
-        return html.Div([
-            dbc.Row([
-                dbc.Col(dbc.Card(body=True, style={"height": "100px"}), width=4, xs=12, sm=6, md=4, lg=3, xl=3),
-                dbc.Col(dbc.Card(body=True, style={"height": "100px"}), width=4, xs=12, sm=6, md=4, lg=3, xl=3),
-                dbc.Col(dbc.Card(body=True, style={"height": "100px"}), width=4, xs=12, sm=6, md=4, lg=3, xl=3),
-            ])
-        ])
-    elif pathname == "/opcion2":
-        return html.Div([
-            dbc.Row([
-                dbc.Col(dbc.Card(body=True, style={"height": "100px"}), width=4, xs=12, sm=6, md=4, lg=3, xl=3),
-                dbc.Col(dbc.Card(body=True, style={"height": "100px"}), width=4, xs=12, sm=6, md=4, lg=3, xl=3),
-                dbc.Col(dbc.Card(body=True, style={"height": "100px"}), width=4, xs=12, sm=6, md=4, lg=3, xl=3),
-            ])
-        ])
-    return html.P("Selecciona una opción")
+def update_theme_icon(value):
+    return "🌙" if 'dark' in value else "🌞"
 
-# Ejecutar la app
-if __name__ == "__main__":
+
+# Callback to update the theme
+@app.callback(
+    Output('theme-store', 'data'),
+    [Input('theme-switch', 'value')]
+)
+def update_theme(value):
+    return 'dark' if 'dark' in value else 'light'
+
+
+# Callback to update the layout
+@app.callback(
+    Output('page-content', 'children'),
+    [Input('theme-store', 'data')]
+)
+def update_layout(theme):
+    return create_main_layout(theme)
+
+
+
+# Callback to update the main content
+@app.callback(
+    [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
+    [Input('url', 'pathname'), Input('theme-store', 'data')]
+)
+def update_main_content(pathname, theme):
+
+    text_color = '#ffffff' if theme == 'dark' else '#000000'
+
+    if pathname == '/sub2':
+        return (
+            dcc.Graph(
+                id='temperature-graph',
+                config={'displayModeBar': False},
+                style={'height': '100%'},
+                animate=True,
+                figure={
+                    "data": [
+                        {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Temperature"}
+                    ],
+                    "layout": {
+                        "title": "Temperature Over Time",
+                        "xaxis": {"title": "Time"},
+                        "yaxis": {"title": "Temperature (°C)"},
+                    }
+                }
+            ),
+            dcc.Graph(
+                id='humidity-graph',
+                config={'displayModeBar': False},
+                style={'height': '100%'},
+                animate=True,
+                figure={
+                    "data": [
+                        {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Humidity"}
+                    ],
+                    "layout": {
+                        "title": "Humidity Over Time",
+                        "xaxis": {"title": "Time"},
+                        "yaxis": {"title": "Humidity (%)"},
+                    }
+                }
+            ),
+        
+        
+        )
+    elif pathname in ['/sub1', '/']:
+        return (
+            html.Div([
+                dbc.Row([
+                    dbc.Col(html.Div(f"Door/Window: {door_state}", style={'color': text_color, 'marginTop' : '10px', 'marginLeft' : '20px'}), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
+                    dbc.Col(html.Div(f"Siren: {siren_state}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
+                ]),
+                html.Div([
+                    html.Button('Start Siren', id='start-siren-button', n_clicks=0),
+                    html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
+                ], style={'marginTop': '10px'})
+            ]),
+            html.Div([
+                dbc.Row()
+            ])
+        )
+    else:
+        return html.Div("Unknown Page"), html.Div()
+
+# Callback to update the graphs with real-time data
+@app.callback(
+    [Output('temperature-graph', 'extendData'), Output('humidity-graph', 'extendData')],
+    [Input('interval-component', 'n_intervals')]
+)
+def update_graphs(_):
+    if len(temp_array) > 0 and len(hum_array) > 0:
+        return (
+            {
+                "x": [[len(temp_array) - 1]],  # Append the new x value
+                "y": [[temp_array[-1]]]       # Append the new y value
+            },
+            {
+                "x": [[len(hum_array) - 1]],  # Append the new x value
+                "y": [[hum_array[-1]]]       # Append the new y value
+            }
+        )
+    return None, None  # Return None if no new data
+
+@app.callback(
+    Output('start-siren-button', 'n_clicks'),
+    [Input('start-siren-button', 'n_clicks')]
+)
+def start_siren(n_clicks):
+    if n_clicks > 0:
+        print("Siren started")
+    return 0
+
+@app.callback(
+    Output('stop-siren-button', 'n_clicks'),
+    [Input('stop-siren-button', 'n_clicks')]
+)
+def stop_siren(n_clicks):
+    if n_clicks > 0:
+        print("Siren stopped")
+    return 0
+
+if __name__ == '__main__':
     app.run(debug=True)
