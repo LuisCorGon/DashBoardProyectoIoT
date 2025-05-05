@@ -58,7 +58,6 @@ mqtt_thread.start()
 app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP])
 
 # Layout for the Dash app
-<<<<<<< HEAD
 def create_main_layout(theme='light'):
     is_dark = theme == 'dark'
     bg_color = '#1e1e1e' if is_dark else '#f8f9fa'
@@ -135,39 +134,16 @@ def update_layout(theme):
     return create_main_layout(theme)
 
 
-=======
-main_layout = dbc.Container([
-    dbc.Row([
-        dbc.Col(dbc.Nav([
-            dbc.NavItem(dcc.Link("Sub-option 1", href="/sub1", className="nav-link")),
-            dbc.NavItem(dcc.Link("Sub-option 2", href="/sub2", className="nav-link")),
-        ], vertical=True, pills=True), width=2, style={'backgroundColor': '#ddd', 'height': '100vh'}),
-        dbc.Col([
-            html.Div(id='main-content-1', style={'backgroundColor': '#ddd', 'height': '50vh', 'marginBottom': '10px'}),
-            html.Div(id='main-content-2', style={'backgroundColor': '#ddd', 'height': '50vh'}),
-        ], width=10),
-    ]),
-    dcc.Interval(id='interval-component', interval=1000, n_intervals=0)  # Trigger every second
-], fluid=True, style={'height': '100vh'})
-
-app.layout = html.Div([dcc.Location(id='url', refresh=False), main_layout])
->>>>>>> 485b21ed088a03e1bcfeca7c08511e87c873e0d8
 
 # Callback to update the main content
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
-<<<<<<< HEAD
     [Input('url', 'pathname'), Input('theme-store', 'data')]
 )
 def update_main_content(pathname, theme):
 
     text_color = '#ffffff' if theme == 'dark' else '#000000'
 
-=======
-    [Input('url', 'pathname')]
-)
-def update_main_content(pathname):
->>>>>>> 485b21ed088a03e1bcfeca7c08511e87c873e0d8
     if pathname == '/sub2':
         return (
             dcc.Graph(
@@ -201,42 +177,27 @@ def update_main_content(pathname):
                         "yaxis": {"title": "Humidity (%)"},
                     }
                 }
-<<<<<<< HEAD
             ),
         
         
-=======
-            )
->>>>>>> 485b21ed088a03e1bcfeca7c08511e87c873e0d8
         )
     elif pathname in ['/sub1', '/']:
         return (
             html.Div([
                 dbc.Row([
-<<<<<<< HEAD
                     dbc.Col(html.Div(f"Door/Window: {door_state}", style={'color': text_color, 'marginTop' : '10px', 'marginLeft' : '20px'}), width=3),
                     dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
                     dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
                     dbc.Col(html.Div(f"Siren: {siren_state}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
-=======
-                    dbc.Col(html.Div(f"Door/Window: {door_state}"), width=3),
-                    dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}"), width=3),
-                    dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}"), width=3),
-                    dbc.Col(html.Div(f"Siren: {siren_state}"), width=3),
->>>>>>> 485b21ed088a03e1bcfeca7c08511e87c873e0d8
                 ]),
                 html.Div([
                     html.Button('Start Siren', id='start-siren-button', n_clicks=0),
                     html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
                 ], style={'marginTop': '10px'})
             ]),
-<<<<<<< HEAD
             html.Div([
                 dbc.Row()
             ])
-=======
-            html.Div()
->>>>>>> 485b21ed088a03e1bcfeca7c08511e87c873e0d8
         )
     else:
         return html.Div("Unknown Page"), html.Div()
