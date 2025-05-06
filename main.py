@@ -366,12 +366,17 @@ def update_graphs(_):
     return None, None  # Return None if no new data
 
 
+# Global flag to track siren state
+siren_active = False
+
 @app.callback(
     Output('start-siren-button', 'n_clicks'),
     [Input('start-siren-button', 'n_clicks')]
 )
 def start_siren(n_clicks):
+    global siren_active
     if n_clicks > 0:
+        siren_active = True
         trigger_siren(True)  # Turn the siren ON
     return 0  # Reset the button click count
 
@@ -380,7 +385,9 @@ def start_siren(n_clicks):
     [Input('stop-siren-button', 'n_clicks')]
 )
 def stop_siren(n_clicks):
+    global siren_active
     if n_clicks > 0:
+        siren_active = False
         trigger_siren(False)  # Turn the siren OFF
     return 0  # Reset the button click count
 
