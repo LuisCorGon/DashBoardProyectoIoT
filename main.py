@@ -45,8 +45,8 @@ def on_message(client, userdata, msg):
     elif topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
         motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
 
-    elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
-        siren_state = "ON" if payload["alarm"] else "OFF"
+    elif topic == MQTT_TOPIC_SIREN and "alarma" in payload:
+        siren_state = "ON" if payload["alarma"] else "OFF"
 
     elif topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
         temperature = payload.get("temperature", "N/A")
@@ -178,7 +178,7 @@ def update_layout(theme):
 # Callback to update the main content
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
-    [Input('url', 'pathname'), Input('theme-store', 'data')]
+    [Input('url', 'pathname'), Input('interval-component', 'n_intervals')]
 )
 def update_main_content(pathname, theme):
     text_color = '#ffffff' if theme == 'dark' else '#000000'
@@ -228,22 +228,22 @@ def update_main_content(pathname, theme):
         return (
             html.Div([
                 dbc.Row([
-                    dbc.Col(html.Div(f"Door/Window: {door_state}",
+                    dbc.Col(html.Div(f"Puerta / Ventana: {door_state}",
                                      style={'color': text_color, 'marginTop': '10px', 'marginLeft': '20px'}), width=3),
-                    dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}",
+                    dbc.Col(html.Div(f"Sensor de Movimiento 1: {motion_state_1}",
                                      style={'color': text_color, 'marginTop': '10px'}), width=3),
-                    dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}",
+                    dbc.Col(html.Div(f"Sensor de Movimiento 2: {motion_state_2}",
                                      style={'color': text_color, 'marginTop': '10px'}), width=3),
-                    dbc.Col(html.Div(f"Siren: {siren_state}", style={'color': text_color, 'marginTop': '10px'}),
-                            width=3),
+                    dbc.Col(html.Div(f"Sirena / Alarma: {siren_state}",
+                                     style={'color': text_color, 'marginTop': '10px'}), width=3),
                 ]),
                 html.Div([
-                    html.Button('Start Siren', id='start-siren-button', n_clicks=0),
-                    html.Button('Stop Siren', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
+                    html.Button('Arrancar la Sirena', id='start-siren-button', n_clicks=0),
+                    html.Button('Parar Sirena', id='stop-siren-button', n_clicks=0, style={'marginTop': '10px'})
                 ], style={'marginTop': '10px'})
             ]),
             html.Div([
-                dbc.Row()
+                dbc.Row()  # Placeholder for additional content
             ])
         )
     else:
