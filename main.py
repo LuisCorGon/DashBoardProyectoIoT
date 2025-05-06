@@ -45,8 +45,8 @@ def on_message(client, userdata, msg):
     elif topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
         motion_state_2 = "Activo" if payload["occupancy"] else "Inactivo"
 
-    elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
-        siren_state = "ON" if payload["alarm"] else "OFF"
+    elif topic == MQTT_TOPIC_SIREN and "alarma" in payload:
+        siren_state = "ON" if payload["alarma"] else "OFF"
 
     elif topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
         temperature = payload.get("temperature", "N/A")
@@ -169,7 +169,7 @@ def update_layout(theme):
 # Callback to update the main content
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
-    [Input('url', 'pathname'), Input('theme-store', 'data')]
+    [Input('url', 'pathname'), Input('interval-component', 'n_intervals'), Input('theme-store', 'data')]
 )
 def update_main_content(pathname, theme):
     text_color = '#ffffff' if theme == 'dark' else '#000000'
@@ -225,34 +225,43 @@ def update_main_content(pathname, theme):
             ),
         )
     elif pathname in ['/sub1', '/']:
-
-        # Mostrar popup, posible quitar
-        dbc.Modal(
+        modal = dbc.Modal(
             [
                 dbc.ModalHeader("🔊 ¡Alarma activada! 🔊"),
                 dbc.ModalBody("Se ha detectado una intrusión. Revisa el sistema."),
             ],
             id="alarm-popup",
-            is_open=False,
+            is_open=siren_state == "ON",  # Dynamically control visibility
             backdrop='static',
             keyboard=False,
         )
 
         return (
             html.Div([
+                modal,  # Include the modal here
                 dbc.Row([
-                    html.H5("👁️‍🗨️ Sensor puerta/ventana y alarma: ", style={"color": text_color, "textAlign": "center", "marginTop": "10px", "fontFamily": fontFamily_tittles}),
+                    html.H5("👁️‍🗨️ Sensor puerta/ventana y alarma: ",
+                            style={"color": text_color, "textAlign": "center", "marginTop": "10px",
+                                   "fontFamily": fontFamily_tittles}),
                     dbc.Col(
                         html.Div([
-                            html.Div(f"🚪 Puerta/Ventana:", style={'color': text_color, 'textAlign' : 'center', 'fontSize' : 'large', 'fontFamily' : fontFamily_tittles}),
-                            html.Div(f"{door_state}", style={'color': text_door_state_color, 'textAlign' : 'center', 'marginTop' : '10px'}),
-                        ]), width=5, style={'backgroundColor': card_inside_color, 'borderRadius': '15px', 'padding': '5px', 'margin' : 'auto', 'marginTop' : '10px', 'boxShadow': box_shadow_info_door}),                 
+                            html.Div(f"🚪 Puerta/Ventana:",
+                                     style={'color': text_color, 'textAlign': 'center', 'fontSize': 'large',
+                                            'fontFamily': fontFamily_tittles}),
+                            html.Div(f"{door_state}", style={'color': text_door_state_color, 'textAlign': 'center',
+                                                             'marginTop': '10px'}),
+                        ]), width=5,
+                        style={'backgroundColor': card_inside_color, 'borderRadius': '15px', 'padding': '5px',
+                               'margin': 'auto', 'marginTop': '10px', 'boxShadow': box_shadow_info_door}),
                     dbc.Col(
                         html.Div([
-                            html.Div(f"⚠️ Alarma:", style={'color': text_color, 'textAlign' : 'center', 'fontSize' : 'large', 'fontFamily' : fontFamily_tittles}),
-                            html.Div(f"{siren_state}", style={'color': text_alarm_state_color, 'textAlign' : 'center', 'marginTop' : '10px'}),
+                            html.Div(f"⚠️ Alarma:",
+                                     style={'color': text_color, 'textAlign': 'center', 'fontSize': 'large',
+                                            'fontFamily': fontFamily_tittles}),
+                            html.Div(f"{siren_state}", style={'color': text_alarm_state_color, 'textAlign': 'center',
+                                                              'marginTop': '10px'}),
                             html.Div([
-                                html.Button('Iniciar Alarma', id='start-siren-button', n_clicks=0, 
+                                html.Button('Iniciar Alarma', id='start-siren-button', n_clicks=0,
                                             style={
                                                 'marginTop': '10px',
                                                 'padding': '10px 20px',
@@ -264,13 +273,13 @@ def update_main_content(pathname, theme):
                                                 'fontFamily': 'Trebuchet MS, sans-serif',
                                                 'cursor': 'pointer'
                                             }),
-                                html.Button('Parar Alarma', id='stop-siren-button', n_clicks=0, 
+                                html.Button('Parar Alarma', id='stop-siren-button', n_clicks=0,
                                             style={
                                                 'marginTop': '10px',
                                                 'marginLeft': '10px',
                                                 'padding': '10px 20px',
                                                 'borderRadius': '15px',
-                                                'backgroundColor': '#fd7e14', 
+                                                'backgroundColor': '#fd7e14',
                                                 'color': 'white',
                                                 'border': 'none',
                                                 'boxShadow': '0 4px 8px rgba(253, 126, 20, 0.3)',
@@ -278,25 +287,40 @@ def update_main_content(pathname, theme):
                                                 'cursor': 'pointer'
                                             })
                             ], style={'textAlign': 'center', 'marginTop': '10px', 'marginBottom': '10px'})
-                        ]), width=5, style={'backgroundColor': card_inside_color, 'borderRadius': '15px', 'padding': '5px', 'margin' : 'auto', 'marginTop' : '10px', 'boxShadow': box_shadow_info_alarm}
+                        ]), width=5,
+                        style={'backgroundColor': card_inside_color, 'borderRadius': '15px', 'padding': '5px',
+                               'margin': 'auto', 'marginTop': '10px', 'boxShadow': box_shadow_info_alarm}
                     )
                 ])
             ]),
             html.Div([
                 dbc.Row([
-                    html.H5("👁️‍🗨️ Sensores movimiento: ", style={"color": text_color, "textAlign": "center", "marginTop": "10px", "fontFamily": fontFamily_tittles}),
+                    html.H5("👁️‍🗨️ Sensores movimiento: ",
+                            style={"color": text_color, "textAlign": "center", "marginTop": "10px",
+                                   "fontFamily": fontFamily_tittles}),
                     dbc.Col(
                         html.Div([
-                            html.Div(f"👤  Sensor de movimiento principal:", style={'color': text_color, 'textAlign' : 'center', 'fontSize' : 'large', 'fontFamily' : fontFamily_tittles}),
-                            html.Div(f"{motion_state_1}", style={'color': text_sensor_state_color_1, 'textAlign' : 'center', 'marginTop' : '10px'}),
-                        ]), width=5 , style={'backgroundColor': card_inside_color, 'borderRadius': '15px', 'padding': '5px', 'margin' : 'auto', 'marginTop' : '10px', 'boxShadow': box_shadow_info_sensor_1}),
+                            html.Div(f"👤  Sensor de movimiento principal:",
+                                     style={'color': text_color, 'textAlign': 'center', 'fontSize': 'large',
+                                            'fontFamily': fontFamily_tittles}),
+                            html.Div(f"{motion_state_1}",
+                                     style={'color': text_sensor_state_color_1, 'textAlign': 'center',
+                                            'marginTop': '10px'}),
+                        ]), width=5,
+                        style={'backgroundColor': card_inside_color, 'borderRadius': '15px', 'padding': '5px',
+                               'margin': 'auto', 'marginTop': '10px', 'boxShadow': box_shadow_info_sensor_1}),
                     dbc.Col(
                         html.Div([
-                            html.Div(f"👤  Sensor de movimiento secundario: ", style={'color': text_color, 'textAlign' : 'center', 'fontSize' : 'large', 'fontFamily' : fontFamily_tittles}), 
-                            html.Div(f"{motion_state_2}" , style={'color': text_sensor_state_color_2, 'textAlign' : 'center', 'marginTop' : '10px'})
+                            html.Div(f"👤  Sensor de movimiento secundario: ",
+                                     style={'color': text_color, 'textAlign': 'center', 'fontSize': 'large',
+                                            'fontFamily': fontFamily_tittles}),
+                            html.Div(f"{motion_state_2}",
+                                     style={'color': text_sensor_state_color_2, 'textAlign': 'center',
+                                            'marginTop': '10px'})
                         ]),
-                        width=5, style={'backgroundColor': card_inside_color, 'borderRadius': '15px', 'padding': '5px', 'margin' : 'auto', 'marginTop' : '10px', 'boxShadow': box_shadow_info_sensor_2}), 
-                ], justify = 'center')
+                        width=5, style={'backgroundColor': card_inside_color, 'borderRadius': '15px', 'padding': '5px',
+                                        'margin': 'auto', 'marginTop': '10px', 'boxShadow': box_shadow_info_sensor_2}),
+                ], justify='center')
             ])
         )
     else:
