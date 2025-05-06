@@ -10,8 +10,12 @@ import plotly.graph_objects as go
 MQTT_BROKER = "localhost"
 MQTT_PORT = 1883
 
-# Topics for each device
+# MQTT Topics
+MQTT_TOPIC_SENSOR = "zigbee2mqtt/sensor"
 MQTT_TOPIC_TEMP_HUM = "zigbee2mqtt/sensor_amb"
+MQTT_TOPIC_SIREN = "zigbee2mqtt/alarma"
+MQTT_TOPIC_MOTION_1 = "zigbee2mqtt/minisensor_1"
+MQTT_TOPIC_MOTION_2 = "zigbee2mqtt/minisensor_2"
 
 # Data arrays for temperature and humidity
 temp_array = []
@@ -26,21 +30,38 @@ motion_state_2 = "Inactive"
 # MQTT client
 client = mqtt.Client()
 
-# MQTT callbacks
+# MQTT Callbacks
 def on_message(client, userdata, msg):
     global door_state, siren_state, motion_state_1, motion_state_2, temp_array, hum_array
     topic = msg.topic
     payload = json.loads(msg.payload.decode())
 
-    if topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
+    if topic == MQTT_TOPIC_SENSOR and "contact" in payload:
+        door_state = "Closed" if payload["contact"] else "Open"
+
+    elif topic == MQTT_TOPIC_MOTION_1 and "occupancy" in payload:
+        motion_state_1 = "Active" if payload["occupancy"] else "Inactive"
+
+    elif topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
+        motion_state_2 = "Active" if payload["occupancy"] else "Inactive"
+
+    elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
+        siren_state = "ON" if payload["alarm"] else "OFF"
+
+    elif topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
         temperature = payload.get("temperature", "N/A")
         humidity = payload.get("humidity", "N/A")
         temp_array.append(temperature)
         hum_array.append(humidity)
 
+# Subscribe to all topics
 def on_connect(client, userdata, flags, rc):
     print("[MQTT] Connected.")
+    client.subscribe(MQTT_TOPIC_SENSOR)
     client.subscribe(MQTT_TOPIC_TEMP_HUM)
+    client.subscribe(MQTT_TOPIC_SIREN)
+    client.subscribe(MQTT_TOPIC_MOTION_1)
+    client.subscribe(MQTT_TOPIC_MOTION_2)
 
 client.on_connect = on_connect
 client.on_message = on_message
@@ -140,15 +161,12 @@ def update_theme(value):
 def update_layout(theme):
     return create_main_layout(theme)
 
-
-
 # Callback to update the main content
 @app.callback(
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
     [Input('url', 'pathname'), Input('theme-store', 'data')]
 )
 def update_main_content(pathname, theme):
-
     text_color = '#ffffff' if theme == 'dark' else '#000000'
     bg_graph_color = '#2c2c2c' if theme == 'dark' else '#ddd'
 
@@ -161,7 +179,7 @@ def update_main_content(pathname, theme):
                 animate=True,
                 figure={
                     "data": [
-                        {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Temperature"}
+                        {"x": list(range(len(temp_array))), "y": temp_array, "type": "scatter", "mode": "lines", "name": "Temperature"}
                     ],
                     "layout": {
                         "title": {"text": "Temperature Over Time", "font": {"color": text_color}},
@@ -179,19 +197,17 @@ def update_main_content(pathname, theme):
                 animate=True,
                 figure={
                     "data": [
-                        {"x": [], "y": [], "type": "scatter", "mode": "lines", "name": "Humidity"}
+                        {"x": list(range(len(hum_array))), "y": hum_array, "type": "scatter", "mode": "lines", "name": "Humidity"}
                     ],
                     "layout": {
-                        "title": {"text" : "Humidity Over Time", "font" :{"color" : text_color}},
+                        "title": {"text": "Humidity Over Time", "font": {"color": text_color}},
                         "xaxis": {"title": "Time", "color": text_color},
-                        "yaxis": {"title": "Humidity (%)", "color" : text_color},
+                        "yaxis": {"title": "Humidity (%)", "color": text_color},
                         "plot_bgcolor": bg_graph_color,
                         "paper_bgcolor": bg_graph_color,
                     }
                 }
             ),
-        
-        
         )
     elif pathname in ['/sub1', '/']:
         return (
@@ -214,6 +230,7 @@ def update_main_content(pathname, theme):
     else:
         return html.Div("Unknown Page"), html.Div()
 
+
 # Callback to update the graphs with real-time data
 @app.callback(
     [Output('temperature-graph', 'extendData'), Output('humidity-graph', 'extendData')],
@@ -224,14 +241,15 @@ def update_graphs(_):
         return (
             {
                 "x": [[len(temp_array) - 1]],  # Append the new x value
-                "y": [[temp_array[-1]]]       # Append the new y value
+                "y": [[temp_array[-1]]]  # Append the new y value
             },
             {
                 "x": [[len(hum_array) - 1]],  # Append the new x value
-                "y": [[hum_array[-1]]]       # Append the new y value
+                "y": [[hum_array[-1]]]  # Append the new y value
             }
         )
     return None, None  # Return None if no new data
+
 
 @app.callback(
     Output('start-siren-button', 'n_clicks'),
@@ -242,6 +260,7 @@ def start_siren(n_clicks):
         print("Siren started")
     return 0
 
+
 @app.callback(
     Output('stop-siren-button', 'n_clicks'),
     [Input('stop-siren-button', 'n_clicks')]
@@ -250,6 +269,7 @@ def stop_siren(n_clicks):
     if n_clicks > 0:
         print("Siren stopped")
     return 0
+
 
 if __name__ == '__main__':
     app.run(debug=True)
