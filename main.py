@@ -90,8 +90,7 @@ def create_main_layout(theme='light'):
 
     return dbc.Container([
         dbc.Row([
-            dbc.Col(html.H2("Dashboard de Monitoreo 📊", className="my-3",
-                            style={"color": text_color, "fontFamily": fontFamily_tittles}), width=10),
+            dbc.Col(html.H2("Dashboard de Monitoreo 📊", className="my-3", style={"color": text_color, "fontFamily" : fontFamily_tittles}), width=10),
             dbc.Col(
                 html.Div([
                     dbc.Checklist(
@@ -100,13 +99,12 @@ def create_main_layout(theme='light'):
                         id="theme-switch",
                         switch=True,
                         style={"display": "inline-block",
-                               "marginRight": "10px",
-                               "marginTop": "6px",
-                               "verticalAlign": "middle"
-                               }
+                                "marginRight": "10px",
+                                "marginTop": "6px", 
+                                "verticalAlign": "middle"
+                            }
                     ),
-                    html.Span("🌙" if is_dark else "🌞", id="theme-icon",
-                              style={"fontSize": "1.5rem", "verticalAlign": "middle", "color": text_color})
+                    html.Span("🌙" if is_dark else "🌞", id="theme-icon", style={"fontSize": "1.5rem", "verticalAlign": "middle", "color": text_color})
                 ], style={"textAlign": "right", "paddingTop": "0.5rem"}),
                 width=2
             ),
@@ -115,26 +113,16 @@ def create_main_layout(theme='light'):
             dbc.Col(
                 dbc.Nav([
                     dbc.CardBody(
-                        dbc.NavItem(dcc.Link("🚨  Control Mov/Alarm ", href="/sub1", className="nav-link",
-                                             style={"color": text_color, "fontFamily": fontFamily_tittles,
-                                                    "textAlign": "center"})),
-                        style={'backgroundColor': card_left_color, 'borderRadius': '15px',
-                               'boxShadow': '0px 4px 10px rgba(0,0,0,0.2)', 'marginTop': '15px'}),
+                        dbc.NavItem(dcc.Link("🚨  Control Mov/Alarm ", href="/sub1", className="nav-link", style={"color": text_color, "fontFamily" : fontFamily_tittles, "textAlign" : "center"})),
+                    style={'backgroundColor': card_left_color, 'borderRadius': '15px', 'boxShadow': '0px 4px 10px rgba(0,0,0,0.2)', 'marginTop' : '15px'}),
                     dbc.CardBody(
-                        dbc.NavItem(dcc.Link("🌡️   Control Temp/Hum", href="/sub2", className="nav-link",
-                                             style={"color": text_color, "fontFamily": fontFamily_tittles,
-                                                    "textAlign": "center"})),
-                        style={'backgroundColor': card_left_color, 'borderRadius': '15px',
-                               'boxShadow': '0px 4px 10px rgba(0,0,0,0.2)', 'marginTop': '15px'}),
+                        dbc.NavItem(dcc.Link("🌡️   Control Temp/Hum", href="/sub2", className="nav-link", style={"color": text_color, "fontFamily": fontFamily_tittles, "textAlign" : "center"})),
+                    style={'backgroundColor': card_left_color, 'borderRadius': '15px', 'boxShadow': '0px 4px 10px rgba(0,0,0,0.2)' , 'marginTop' : '15px'}),
                 ], vertical=True, pills=True),
                 width=2, style={'backgroundColor': card_color, 'height': '81vh', 'borderRadius': "15px"}),
             dbc.Col([
-                html.Div(id='main-content-1',
-                         style={'backgroundColor': card_color, 'height': '40vh', 'marginBottom': '10px',
-                                'borderRadius': '15px'}),
-                html.Div(id='main-content-2',
-                         style={'backgroundColor': card_color, 'height': '40vh', 'marginBottom': '10px',
-                                'borderRadius': '15px'})
+                html.Div(id='main-content-1', style={'backgroundColor': card_color, 'height': '40vh', 'marginBottom': '10px', 'borderRadius': '15px'}),
+                html.Div(id='main-content-2', style={'backgroundColor': card_color, 'height': '40vh', 'marginBottom': '10px', 'borderRadius': '15px'})
             ], width=10)
         ]),
         dcc.Interval(id='interval-component', interval=1000, n_intervals=0)
@@ -144,9 +132,8 @@ def create_main_layout(theme='light'):
 app.layout = html.Div([
     dcc.Location(id='url', refresh=False),
     dcc.Store(id='theme-store', storage_type='session'),
-    html.Div(id='page-content')
+    html.Div(id='page-content') 
 ])
-
 
 # Call back to update theme icon
 @app.callback(
@@ -173,7 +160,6 @@ def update_theme(value):
 )
 def update_layout(theme):
     return create_main_layout(theme)
-
 
 # Callback to update the main content
 @app.callback(
@@ -222,20 +208,15 @@ def update_main_content(pathname, theme):
                     }
                 }
             ),
-
         )
     elif pathname in ['/sub1', '/']:
         return (
             html.Div([
                 dbc.Row([
-                    dbc.Col(html.Div(f"Door/Window: {door_state}",
-                                     style={'color': text_color, 'marginTop': '10px', 'marginLeft': '20px'}), width=3),
-                    dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}",
-                                     style={'color': text_color, 'marginTop': '10px'}), width=3),
-                    dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}",
-                                     style={'color': text_color, 'marginTop': '10px'}), width=3),
-                    dbc.Col(html.Div(f"Siren: {siren_state}", style={'color': text_color, 'marginTop': '10px'}),
-                            width=3),
+                    dbc.Col(html.Div(f"Door/Window: {door_state}", style={'color': text_color, 'marginTop' : '10px', 'marginLeft' : '20px'}), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 1: {motion_state_1}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
+                    dbc.Col(html.Div(f"Motion Sensor 2: {motion_state_2}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
+                    dbc.Col(html.Div(f"Siren: {siren_state}", style={'color': text_color, 'marginTop' : '10px'}), width=3),
                 ]),
                 html.Div([
                     html.Button('Start Siren', id='start-siren-button', n_clicks=0),
