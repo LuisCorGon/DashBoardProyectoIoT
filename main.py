@@ -171,7 +171,7 @@ def update_layout(theme):
     [Output('main-content-1', 'children'), Output('main-content-2', 'children')],
     [Input('url', 'pathname'), Input('interval-component', 'n_intervals'), Input('theme-store', 'data')]
 )
-def update_main_content(pathname, theme):
+def update_main_content(pathname, n_intervals, theme):  # Add `n_intervals` as the second argument
     text_color = '#ffffff' if theme == 'dark' else '#000000'
     bg_graph_color = '#2c2c2c' if theme == 'dark' else '#ddd'
     card_inside_color = '#5d5d5d' if theme == 'dark' else '#ffffff'
@@ -197,7 +197,7 @@ def update_main_content(pathname, theme):
                         {"x": list(range(len(temp_array))), "y": temp_array, "type": "scatter", "mode": "lines", "name": "Temperature"}
                     ],
                     "layout": {
-                        "title": {"text": "Evolución Temperatura", "font": {"color": text_color, 'family' : fontFamily_tittles, 'size' : 22}},
+                        "title": {"text": "Evolución Temperatura", "font": {"color": text_color, 'family': fontFamily_tittles, 'size': 22}},
                         "xaxis": {"title": {"text": "Tiempo", "font": {"color": text_color}}, "color": text_color},
                         "yaxis": {"title": {"text": "Temperatura (ºC)", "font": {"color": text_color}}, "color": text_color},
                         "plot_bgcolor": bg_graph_color,
@@ -215,7 +215,7 @@ def update_main_content(pathname, theme):
                         {"x": list(range(len(hum_array))), "y": hum_array, "type": "scatter", "mode": "lines", "name": "Humidity"}
                     ],
                     "layout": {
-                        "title": {"text": "Evolución Humedad", "font": {"color": text_color, 'family' : fontFamily_tittles, 'size' : 22}},
+                        "title": {"text": "Evolución Humedad", "font": {"color": text_color, 'family': fontFamily_tittles, 'size': 22}},
                         "xaxis": {"title": {"text": "Tiempo", "font": {"color": text_color}}, "color": text_color},
                         "yaxis": {"title": {"text": "Humedad (%)", "font": {"color": text_color}}, "color": text_color},
                         "plot_bgcolor": bg_graph_color,
