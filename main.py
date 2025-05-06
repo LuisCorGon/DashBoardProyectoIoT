@@ -376,8 +376,18 @@ siren_active = False
 def start_siren(n_clicks):
     global siren_active
     if n_clicks > 0:
-        siren_active = True  # Keep the siren active
+        siren_active = True
         trigger_siren(True)  # Turn the siren ON
+
+        # Turn the siren OFF after a random duration between 10 and 20 seconds if not stopped
+        def turn_off_siren():
+            global siren_active
+            if siren_active:  # Only turn off if still active
+                trigger_siren(False)
+
+        duration = 10  # Random duration between 10 and 20 seconds
+        threading.Timer(duration, turn_off_siren).start()
+
     return 0  # Reset the button click count
 
 @app.callback(
@@ -387,8 +397,8 @@ def start_siren(n_clicks):
 def stop_siren(n_clicks):
     global siren_active
     if n_clicks > 0:
-        siren_active = False  # Deactivate the siren
-        trigger_siren(False)  # Turn the siren OFF
+        siren_active = False
+        trigger_siren(False)  # Turn the siren OFF immediately
     return 0  # Reset the button click count
 
 # Mostrar popup, posible quitar
