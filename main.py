@@ -370,22 +370,19 @@ def update_graphs(_):
     Output('start-siren-button', 'n_clicks'),
     [Input('start-siren-button', 'n_clicks')]
 )
-
 def start_siren(n_clicks):
     if n_clicks > 0:
-        trigger_siren(True)
-    return 0
+        trigger_siren(True)  # Turn the siren ON
+    return 0  # Reset the button click count
 
 @app.callback(
     Output('stop-siren-button', 'n_clicks'),
     [Input('stop-siren-button', 'n_clicks')]
 )
-
 def stop_siren(n_clicks):
     if n_clicks > 0:
-        trigger_siren(False)
-
-    return 0
+        trigger_siren(False)  # Turn the siren OFF
+    return 0  # Reset the button click count
 
 # Mostrar popup, posible quitar
 @app.callback(
