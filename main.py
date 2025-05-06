@@ -36,6 +36,7 @@ def on_message(client, userdata, msg):
     topic = msg.topic
     payload = json.loads(msg.payload.decode())
 
+
     if topic == MQTT_TOPIC_SENSOR and "contact" in payload:
         door_state = "Cerrado" if payload["contact"] else "Abierto"
 
@@ -45,14 +46,27 @@ def on_message(client, userdata, msg):
     elif topic == MQTT_TOPIC_MOTION_2 and "occupancy" in payload:
         motion_state_2 = "Activo" if payload["occupancy"] else "Inactivo"
 
-    elif topic == MQTT_TOPIC_SIREN and "alarma" in payload:
-        siren_state = "ON" if payload["alarma"] else "OFF"
+    elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
+        siren_state = "ON" if str(payload["alarm"]).lower() == "true" else "OFF"
+
+    elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
+        siren_state = "ON" if str(payload["alarm"]).lower() == "true" else "OFF"
+
+
+    elif topic == MQTT_TOPIC_SIREN and "alarm" in payload:
+        siren_state = "ON" if str(payload["alarm"]).lower() == "true" else "OFF"
 
     elif topic == MQTT_TOPIC_TEMP_HUM and "temperature" in payload and "humidity" in payload:
         temperature = payload.get("temperature", "N/A")
         humidity = payload.get("humidity", "N/A")
         temp_array.append(temperature)
         hum_array.append(humidity)
+
+        # Simplified condition to handle siren state
+    if door_state == "Abierto" or motion_state_1 == "Activo" or motion_state_2 == "Activo":
+        siren_state = "ON"
+    elif door_state == "Cerrado" and motion_state_1 == "Inactivo" and motion_state_2 == "Inactivo":
+        siren_state = "OFF"
 
 # Subscribe to all topics
 def on_connect(client, userdata, flags, rc):
@@ -353,6 +367,7 @@ def update_graphs(_):
 )
 def start_siren(n_clicks):
     if n_clicks > 0:
+        client.publish(MQTT_TOPIC_SIREN, json.dumps({"alarm": True}))  # Publish "ON" command
         print("Siren started")
     return 0
 
@@ -363,6 +378,7 @@ def start_siren(n_clicks):
 )
 def stop_siren(n_clicks):
     if n_clicks > 0:
+        client.publish(MQTT_TOPIC_SIREN, json.dumps({"alarm": False}))  # Publish "OFF" command
         print("Siren stopped")
     return 0
 
