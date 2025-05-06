@@ -376,7 +376,7 @@ siren_active = False
 def start_siren(n_clicks):
     global siren_active
     if n_clicks > 0:
-        siren_active = True
+        siren_active = True  # Keep the siren active
         trigger_siren(True)  # Turn the siren ON
     return 0  # Reset the button click count
 
@@ -387,7 +387,7 @@ def start_siren(n_clicks):
 def stop_siren(n_clicks):
     global siren_active
     if n_clicks > 0:
-        siren_active = False
+        siren_active = False  # Deactivate the siren
         trigger_siren(False)  # Turn the siren OFF
     return 0  # Reset the button click count
 
